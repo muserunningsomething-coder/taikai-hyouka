@@ -1,7 +1,4 @@
-");
-    if(f.length<5) return;
-    entries.push({id:"e"+String(entries.length+1).padStart(3,"0"),teamNo:f[0],team:f[1],
-      song:f[2],artist:f[3],compName:f[4],intention:"",requestComment:false});
+tist:f[3],compName:f[4],intention:"",requestComment:false});
   });
   return {name:"ボーカロイド限定大会3",duplicateLimit:5,entries:entries,evaluations:[]};
 }
@@ -130,7 +127,7 @@ function renderOrg(){
   h += '<span class="note">初期値は5回。0にするとこのデータは制限なしになります（使用回数のカウント表示は続けます）。変更は自動で保存されます</span></div></div>';
 
   h += '<h2>スプレッドシートから取り込み</h2><div class="card">';
-  h += '<div class="row"><input type="url" id="sheetUrl" class="grow" value="'+esc(sheetUrlVal)+'" oninput="sheetUrlVal=this.value">';
+  h += '<div class="row"><input type="url" id="sheetUrl" class="grow" value="'+esc(sheetUrlVal)+'" placeholder="https://docs.google.com/spreadsheets/d/… のURLを貼り付け" aria-label="スプレッドシートURL" autocomplete="off" oninput="sheetUrlVal=this.value">';
   h += '<button class="btn" onclick="importFromUrl()">取り込む</button></div>';
   h += '<div class="row"><label>CSV / TSVファイル</label><input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" onclick="this.value=\'\'" onchange="importFromFile(this)"></div>';
   h += '<details><summary>テキストを貼り付けて取り込む</summary>';
@@ -878,27 +875,40 @@ function renderEval(){
   });
   h += '</div></div>';
 
-  // フォーム入力用一覧: 譜面一覧の元の順で1譜面=横一列
-  h += '<h2 id="formList">フォーム入力用一覧</h2><div class="card">';
-  h += '<div class="row"><button class="btn" onclick="copyFormTSV()">TSVコピー（全件）</button>';
-  h += '<span class="note">曲名・点数・お気に入り・感想のタブ区切り（見出し付き）。フォームやスプレッドシートにそのまま貼り付けられます。評価済み '+doneCount+' / '+targets.length+'件'+(targets.length-doneCount?'（未評価 '+(targets.length-doneCount)+'件）':'')+'</span></div>';
-  h += '<div class="status" id="formCopyStatus" aria-live="polite"></div>';
-  h += '<div class="note" style="margin-bottom:6px">譜面一覧の元の順（チーム順）です。保存済みの評価を表示します。感想はタップで全文表示、各行の「コピー」でその行だけコピーできます。</div>';
-  h += '<div class="form-head"><span>曲名</span><span style="text-align:center">点数</span><span style="text-align:center">お気に入り</span><span>感想</span><span></span></div>';
+  // フォーム入力用一覧: 譜面一覧の元の順（フォーム入力順）のまま、
+  // 評価済み一覧と同じ44px・1行表示。チーム名と感想の全文は
+  // 行タップで開く詳細パネルにしまう（コピーの内容・順序は従来通り）
+  h += '<div class="scored-heading-row"><h2 class="scored-heading" id="formList">フォーム入力用一覧</h2></div>';
+  h += '<div class="card scored-card">';
+  h += '<div class="scored-tools form-tools"><div class="scored-actions">'+
+    '<span class="scored-count">評価済み '+doneCount+'/'+targets.length+'件</span>'+
+    '<button class="btn small scored-image-btn" onclick="copyFormTSV()">TSVコピー（全件）</button></div>';
+  h += '<div class="note form-note">譜面一覧の元の順（チーム順）。曲名・点数・お気に入り・感想のタブ区切り（見出し付き）で、フォームやスプレッドシートにそのまま貼り付けられます。行をタップするとチーム名と感想の全文が開き、各行の「コピー」でその行だけコピーできます。</div>';
+  h += '<div class="status" id="formCopyStatus" aria-live="polite"></div></div>';
   targets.forEach(function(e){
     var ev=myEvalFor(e.id);
     var comment=ev?ev.comment:"";
     var open=!!formCommentOpen[e.id];
-    h += '<div class="form-row">';
-    h += '<div><div class="form-song">'+esc(e.song)+'</div><div class="form-team">'+esc(e.team)+' ／ '+esc(e.compName)+'</div></div>';
-    h += ev ? '<div class="form-score">'+ev.score+'点</div>' : '<div class="form-score none">未評価</div>';
-    h += (ev&&ev.favorite) ? '<div class="form-fav" aria-label="お気に入り">♥</div>' : '<div class="form-fav none">—</div>';
-    if(comment){
-      h += '<div class="form-comment'+(open?' expanded':'')+'" id="form-comment-'+e.id+'" role="button" tabindex="0" aria-expanded="'+open+'" title="タップで全文表示" onclick="toggleFormComment(\''+e.id+'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleFormComment(\''+e.id+'\')}">'+esc(comment)+'</div>';
-    }else{
-      h += '<div class="form-comment empty">'+(ev?'（感想なし）':'—')+'</div>';
-    }
-    h += '<button class="btn sub small form-copy" onclick="copyFormRow(\''+e.id+'\')">コピー</button>';
+    h += '<div class="form-entry">';
+    h += '<div class="form-row" id="form-row-'+e.id+'" role="button" tabindex="0"'+
+      ' aria-expanded="'+open+'" aria-controls="form-detail-'+e.id+'"'+
+      ' aria-label="'+esc(e.song)+(ev?' '+ev.score+'点':' 未評価')+
+      (ev&&ev.favorite?' お気に入り':'')+(comment?' 感想あり':'')+'"'+
+      ' onclick="toggleFormComment(\''+e.id+'\')"'+
+      ' onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleFormComment(\''+e.id+'\')}">'+
+      '<span class="form-song" title="'+esc(e.song)+'">'+esc(e.song)+'</span>'+
+      (comment?'<span class="form-comment-badge">感想</span>':'')+
+      '<span class="form-fav"'+(ev&&ev.favorite?' aria-label="お気に入り"':' aria-hidden="true"')+'>'+
+      (ev&&ev.favorite?'♥':'')+'</span>'+
+      (ev?'<span class="form-score">'+ev.score+'点</span>'
+         :'<span class="form-score none" aria-hidden="true">—</span>')+
+      '<button class="btn sub small" onclick="event.stopPropagation();copyFormRow(\''+e.id+'\')"'+
+      ' onkeydown="event.stopPropagation()">コピー</button></div>';
+    h += '<div class="form-detail'+(open?'':' hidden')+'" id="form-detail-'+e.id+'">'+
+      '<div class="form-team">'+esc(e.team)+' ／ '+esc(e.compName)+'</div>'+
+      (comment?'<div class="form-comment">'+esc(comment)+'</div>'
+              :'<div class="form-comment empty">'+(ev?'（感想なし）':'（未評価）')+'</div>')+
+      '</div>';
     h += '</div>';
   });
   h += '</div>';
@@ -1091,9 +1101,11 @@ function saveEvaluation(entryId, prefix, fromKeyboard){
 }
 function toggleFormComment(entryId){
   formCommentOpen[entryId]=!formCommentOpen[entryId];
-  var el=document.getElementById("form-comment-"+entryId);
-  if(el){ el.classList.toggle("expanded",!!formCommentOpen[entryId]);
-          el.setAttribute("aria-expanded",formCommentOpen[entryId]?"true":"false"); }
+  var open=!!formCommentOpen[entryId];
+  var row=document.getElementById("form-row-"+entryId);
+  if(row) row.setAttribute("aria-expanded",open?"true":"false");
+  // 再描画せず詳細パネルだけ開閉する（スクロール位置や入力途中の内容を保つ）
+  animatePanel(document.getElementById("form-detail-"+entryId), open);
 }
 function tsvCell(v){ return String(v==null?"":v).replace(/[\t\r\n]+/g," "); }
 function formRowTSV(e){
