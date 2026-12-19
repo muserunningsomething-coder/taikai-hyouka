@@ -604,6 +604,10 @@ body.tutorial-open{overflow:hidden}
 @media (max-width:640px){
   input.comp-name{flex:1 1 calc(100% - 72px)}
 }
+
+/* TJAnalyzer形式に変換: 変換結果（ダウンロード／コピー）の行 */
+.tj-result{margin-top:12px;padding-top:12px;border-top:.5px solid var(--sep)}
+.tj-result:empty{display:none;margin:0;padding:0;border:0}
 </style>
 </head>
 <body>
@@ -640,6 +644,8 @@ var commentOpen = {}, editCommentOpen = false;
 var sheetUrlVal = "", pasteVal = "";
 var evalPasteVal = "", orgEvalPasteVal = "", orgOpenPasteVal = "";
 var orgSearchVal = "", evalSearchVal = "";
+// TJAnalyzer形式への変換（貼り付け欄・ステータス・直近の変換結果）
+var tjPasteVal = "", tjStatus = "", tjResult = null;
 var formCommentOpen = {};
 // 評価済み一覧の絞り込み（表示だけ。評価データには影響しない）
 // type: "all" = すべて / "fav" = お気に入りのみ / "min" = min点以上
@@ -933,6 +939,7 @@ var TUTORIAL_STEPS = [
      '<li><b>評価者が提出する</b><span>評価が終わったら「提出用ファイルを出力」するか「提出JSONをコピー」して、主催者に送ってください。フォームへ手入力する場合は「フォーム入力用一覧」のTSVコピーが便利です。</span></li>'+
      '<li><b>主催者が取り込む</b><span>「配布と回収」で提出ファイルをまとめて取り込むか、提出JSONを貼り付けます。自己チームへの評価は自動でスキップされ、同じ評価者の再提出は上書きされます。</span></li>'+
      '<li><b>集計を見る</b><span>順位は最低点除外平均順に表示され、チーム別集計や集計・感想一覧のCSV出力もできます。</span></li>'+
+     '<li><b>TJAnalyzer形式に変換</b><span>主催者・評価者どちらのモードにもある「TJAnalyzer形式に変換」の枠で、現在のデータや、JSONファイル・貼り付けたJSONをTJAnalyzer形式のCSVに変換してダウンロード／コピーできます。変換しても現在のデータは変わりません。</span></li>'+
      '<li><b>やり直したいとき</b><span>評価者は「自分の評価をリセット」、主催者は「空の状態に戻す」で消せます。保存データを全部消して、チュートリアル表示も含め初めて開いたときの状態に戻す「オールリセット」もあります。どちらも確認ダイアログが出て、元に戻せないため、先にJSONで控えてください。</span></li>'+
      '</ol>'+
      '<p style="margin-top:14px">この説明は、画面上部の「使い方」ボタンからいつでも見直せます。</p>'}
@@ -1171,4 +1178,93 @@ function initialCompetition(){
 function isEmpty(){ return !state || !state.entries.length; }
 function emptyGuideHTML(which){
   var other = which==="org"
-    ? '<butt
+    ? '<button class="btn sub small" onclick="setMode(\'eval\')">評価者モードへ</button>'
+    : '<button class="btn sub small" onclick="setMode(\'org\')">主催者モードへ</button>';
+  return '<div class="card empty-guide"><div class="mark" aria-hidden="true">♪</div><div>'+
+    '<h3>まだ譜面がありません</h3>'+
+    '<p>主催者モードでスプレッドシートURLやCSVを取り込むか、評価者モードで配布用JSONを読み込んでください。読み込むと、ここに譜面が表示されます。</p>'+
+    '<div class="acts"><button class="btn small" onclick="showTutorial()">使い方を見る</button>'+other+'</div>'+
+    '</div></div>';
+}
+function truthy(s){
+  s=String(s||"").trim().toLowerCase();
+  return ["○","◯","有","あり","希望","true","1","yes","y","✓","✔","〇","on"].indexOf(s)>=0;
+}
+function parseCSVRows(text, delim){
+  var rows=[], row=[], cell="", inQ=false;
+  for(var i=0;i<text.length;i++){
+    var c=text[i];
+    if(inQ){
+      if(c==='"'){ if(text[i+1]==='"'){ cell+='"'; i++; } else inQ=false; }
+      else cell+=c;
+    }else if(c==='"' && cell===""){ inQ=true; }
+    else if(c===delim){ row.push(cell); cell=""; }
+    else if(c==="\n"){ row.push(cell); rows.push(row); row=[]; cell=""; }
+    else if(c!=="\r"){ cell+=c; }
+  }
+  if(cell!==""||row.length){ row.push(cell); rows.push(row); }
+  return rows;
+}
+function parseSheet(text){
+  text=String(text||"").replace(/^\ufeff/,"");
+  if(!text.trim()) throw new Error("データが空です");
+  var delim=",";
+  text.split("\n").slice(0,10).forEach(function(line){ if(line.indexOf("\t")>=0) delim="\t"; });
+  var rows=parseCSVRows(text, delim);
+  var headerIdx=-1, col={};
+  for(var i=0;i<rows.length;i++){
+    var m={};
+    rows[i].forEach(function(cell,j){
+      var h=String(cell).trim();
+      if(["No.","No","番号","チームNo","チームNo."].indexOf(h)>=0 || /No\.$/.test(h)) m.teamNo=j;
+      else if(h==="チーム名"||h==="チーム") m.team=j;
+      else if(["曲名","TITLE","タイトル","曲"].indexOf(h)>=0) m.song=j;
+      else if(["作曲者名","作曲者","アーティスト名","アーティスト","SUBTITLE"].indexOf(h)>=0) m.artist=j;
+      else if(h==="大会名義") m.compName=j;
+      else if(h==="本名義") m.realName=j;
+      else if(h==="意気込み") m.intention=j;
+      else if(h==="感想希望") m.request=j;
+    });
+    if(m.song!=null){ headerIdx=i; col=m; break; }
+  }
+  var start=0;
+  if(headerIdx>=0) start=headerIdx+1;
+  else col={teamNo:0,team:1,song:3,artist:4,compName:5,intention:6};
+  function get(row,key){ var j=col[key]; return (j==null||j>=row.length)?"":String(row[j]).trim(); }
+  var entries=[], lastNo="", lastTeam="";
+  rows.slice(start).forEach(function(row){
+    var song=get(row,"song");
+    if(!song) return;
+    var no=get(row,"teamNo"); if(no) lastNo=no;
+    var team=get(row,"team")||get(row,"realName");
+    if(team) lastTeam=team; else team=lastTeam;
+    if(!team) team="（チーム未設定）";
+    entries.push({id:"e"+String(entries.length+1).padStart(3,"0"),teamNo:lastNo,team:team,
+      song:song,artist:get(row,"artist"),compName:get(row,"compName"),
+      intention:get(row,"intention"),requestComment:truthy(get(row,"request"))});
+  });
+  if(!entries.length) throw new Error("譜面が1件も見つかりませんでした（曲名の列を確認してください）");
+  var seen={}; entries.forEach(function(e){ seen[e.team]=1; });
+  return {entries:entries,teams:Object.keys(seen).length,count:entries.length};
+}
+
+// 外部JSON・保存済みデータの検証。譜面IDはHTML属性やonclick内の文字列に
+// 埋め込まれるため、英数字・ハイフン・アンダースコア以外を含むIDや重複IDは
+// 安全なIDに振り直し、評価の entryId も追随させる。点数は数値に丸め、
+// 文字列項目は文字列に寄せる（細工したJSONでのスクリプト実行を防ぐ）。
+function sanitizeCompetitionData(entries, evaluations){
+  var used={}, remap={}, outEntries=[];
+  (Array.isArray(entries)?entries:[]).forEach(function(e,i){
+    if(!e || typeof e!=="object") e={};
+    var id=(typeof e.id==="string")?e.id:"";
+    if(!/^[A-Za-z0-9_-]+$/.test(id) || used[id]){
+      var n=i+1;
+      id="e"+String(n).padStart(3,"0");
+      while(used[id]){ n++; id="e"+String(n).padStart(3,"0"); }
+    }
+    used[id]=1;
+    if(typeof e.id==="string" && !(e.id in remap)) remap[e.id]=id;
+    outEntries.push({id:id,
+      teamNo:String(e.teamNo==null?"":e.teamNo),
+      team:String(e.team||"（チーム未設定）"),
+      song:String(e.song||""), artist:String(e.artist|
