@@ -640,6 +640,59 @@ button.section-toggle[aria-expanded="true"] .sg-chevron{transform:rotate(90deg)}
 @media (hover:hover) and (pointer:fine){
   button.section-toggle:hover{background:var(--field)}
 }
+
+/* ===== 初回起動: モード選択 →（評価者なら）配布用CSV読み込み =====
+   データ未読み込みで、まだモードを選んでいないときだけ表示する。
+   選択後はヘッダーのセグメンテッド切替でいつでも変更できる。 */
+.onboard{max-width:780px;margin:0 auto;padding-top:6px}
+.onboard-progress{display:flex;gap:6px;margin:4px 0 14px}
+.onboard-progress i{flex:1;height:4px;border-radius:999px;background:var(--field)}
+.onboard-progress i.on{background:var(--accent)}
+.onboard-kicker{color:var(--accent);font-size:13px;font-weight:700}
+h2.onboard-title{font-size:28px;line-height:1.3;font-weight:800;color:var(--text);
+  text-transform:none;letter-spacing:-.01em;margin:4px 0 8px}
+.onboard-lead{color:var(--muted);font-size:15px;margin:0}
+.mode-grid{display:grid;gap:14px;margin-top:20px}
+@media (min-width:640px){.mode-grid{grid-template-columns:1fr 1fr}}
+button.mode-card{display:block;width:100%;text-align:left;font:inherit;color:var(--text);
+  background:var(--card);border:.5px solid var(--sep);border-radius:20px;
+  box-shadow:var(--shadow);padding:22px;cursor:pointer;min-height:44px;
+  transition:background-color .2s ease,border-color .2s ease,transform .38s var(--spring)}
+button.mode-card:active{transform:scale(.985);transition-duration:.09s}
+button.mode-card:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(0,122,255,.45)}
+@media (hover:hover) and (pointer:fine){
+  button.mode-card:hover{border-color:var(--accent);background:rgba(0,122,255,.05)}
+}
+.mode-card .mark{width:48px;height:48px;border-radius:50%;
+  background:rgba(0,122,255,.12);color:var(--accent);
+  display:flex;align-items:center;justify-content:center;margin-bottom:14px}
+.mode-card .mark svg{width:24px;height:24px}
+.mode-card .mode-name{display:block;font-size:20px;font-weight:800;margin-bottom:6px}
+.mode-card .mode-desc{display:block;color:var(--muted);font-size:14px;line-height:1.55}
+.mode-card .mode-go{display:block;color:var(--accent);font-weight:700;font-size:15px;margin-top:16px}
+.onboard-note{margin-top:16px}
+.onboard-help{margin-top:14px}
+.onboard-card h3{margin:0 0 6px;font-size:17px}
+.onboard-card .row{margin-top:10px}
+.onboard-card input[type=file]{flex:1;min-width:0}
+.onboard-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;
+  justify-content:space-between;margin-top:18px}
+.onboard-actions .btn{flex:none}
+@media (max-width:640px){
+  h2.onboard-title{font-size:24px}
+  button.mode-card{padding:18px}
+  .onboard-actions .btn{flex:1 1 auto}
+  /* ファイル選択はラベルを上に置き、入力欄を全幅にして切れないようにする */
+  .onboard-card .row label,.load-card .row label{flex:1 1 100%}
+  .onboard-card input[type=file],.load-card input[type=file]{flex:1 1 100%}
+}
+/* 評価者モード先頭の読み込み枠: CSVとJSONを1つの枠にまとめる */
+.load-card input[type=file]{flex:1;min-width:0}
+.load-sub{font-weight:700;font-size:15px;margin-top:16px}
+.load-sub.first{margin-top:12px}
+.load-sub.json{border-top:.5px solid var(--sep);padding-top:14px}
+.load-card .row{margin-top:8px}
+.load-empty-acts{margin-top:14px;padding-top:14px;border-top:.5px solid var(--sep)}
 </style>
 </head>
 <body>
@@ -656,6 +709,7 @@ button.section-toggle[aria-expanded="true"] .sg-chevron{transform:rotate(90deg)}
   </div>
 </header>
 <main class="wrap">
+  <div id="onboardView" class="hidden"></div>
   <div id="orgView"></div>
   <div id="evalView" class="hidden"></div>
 </main>
@@ -665,6 +719,7 @@ button.section-toggle[aria-expanded="true"] .sg-chevron{transform:rotate(90deg)}
 "use strict";
 var LS_KEY = "taikai-hyouka-v1", LS_ME = "taikai-hyouka-me-v1",
     LS_TUTORIAL = "taikai-hyouka-tutorial-v1",
+    LS_ONBOARD = "taikai-hyouka-onboard-v1",
     LS_TJ_NAME = "taikai-hyouka-tj-name-v1";
 var state = null;
 var me = {team:"", name:"", request:false};
@@ -684,6 +739,13 @@ var tjPasteVal = "", tjStatus = "", tjResult = null;
 var tjNameVal = "";
 // TJAnalyzer評価用CSVの読み込み（評価者モードの貼り付け欄・ステータス）
 var tjCsvPasteVal = "", tjCsvStatus = "";
+// 初回起動の案内ステップ（データ未読み込みのときだけ）。
+// onboardStep: null = 通常画面 / "mode" = モード選択 / "csv" = 配布用CSV読み込み。
+// 進行状態は LS_ONBOARD に保存する（未保存 = 未選択、"csv" = CSV読み込み待ち、
+// "done" = 選択済み）。既にデータがある場合とオールリセット以外では出さない。
+var onboardStep = null, lastOnboardStep = null, onboardFocus = false;
+var onboardCsvPasteVal = "", onboardJsonPasteVal = "", onboardStatus = "";
+var pendingTutorial = false; // 案内ステップ完了後にチュートリアルを出すための予約
 var formCommentOpen = {};
 // 評価済み一覧の絞り込み（表示だけ。評価データには影響しない）
 // type: "all" = すべて / "fav" = お気に入りのみ / "min" = min点以上
@@ -945,7 +1007,7 @@ function showConfirm(msg, onOk, opts){
 // ヘッダーの「使い方」ボタンからはいつでも再表示できる。
 var TUTORIAL_STEPS = [
   {kicker:"はじめに", title:"まず、譜面を読み込みます",
-   body:'<p>このページは最初、譜面が空の状態で開きます。大会の譜面を読み込むと評価や集計ができるようになります。立場に合わせて、上の切り替えでモードを選んでください。</p>'+
+   body:'<p>このページを初めて開くと、まず「評価者モード」か「主催者モード」かを選ぶ画面が出ます。評価者を選ぶと、配布された評価用CSVを読み込むステップへ進みます（配布用JSONも選べ、「あとで読み込む」で飛ばすこともできます）。選んだモードは保存されて次回もそのモードで開き、後から画面上部の切り替えでいつでも変更できます。</p>'+
      '<ol class="tut-steps">'+
      '<li><b>主催者の方</b><span>「主催者モード」でスプレッドシートURLやCSVを取り込み、評価者へ配る配布用JSONを作ります。集まった評価の集計もここで行います。</span></li>'+
      '<li><b>評価者の方</b><span>「評価者モード」で主催者から受け取った配布用JSONやTJAnalyzer評価用CSVを読み込み、点数・お気に入り・感想を入力して提出JSONを返します。</span></li>'+
@@ -963,7 +1025,7 @@ var TUTORIAL_STEPS = [
      '</ol>'},
   {kicker:"評価者モード", title:"譜面を読み込んで評価する",
    body:'<ol class="tut-steps">'+
-     '<li><b>配布用JSON／評価用CSVを読み込む</b><span>主催者から受け取った配布用JSONをファイルで開くか、「JSONを貼り付けて読み込む」に貼ってください。配布されたTJAnalyzer評価用CSVは「TJAnalyzer評価用CSVを読み込む」の枠で読み込めます。提出JSONや点数入りの評価用CSVを読み込むと、入力済みの評価も引き継がれます。</span></li>'+
+     '<li><b>配布用JSON／評価用CSVを読み込む</b><span>主催者から受け取った配布用JSONをファイルで開くか、「JSONを貼り付けて読み込む」に貼ってください。配布されたTJAnalyzer評価用CSVと配布用JSONは、評価者画面先頭の「TJAnalyzer評価用CSVとJSONを読み込む」枠で読み込めます。提出JSONや点数入りの評価用CSVを読み込むと、入力済みの評価も引き継がれます。</span></li>'+
      '<li><b>自分のチームと評価者名を設定</b><span>「あなたについて」で選んでください。自分のチームの譜面は評価対象から自動で外れます。</span></li>'+
      '<li><b>点数・お気に入り・感想を入力</b><span>「評価する譜面」は基本、検索枠だけが表示されます。曲名・チーム名などで検索すると該当譜面（同じチームの他の曲も一緒）が出るので、点数を入れ、気に入ったら♥、必要なら感想を開いて書いて「保存」を押してください。「すべて表示」を押すと全譜面を開けます。</span></li>'+
      '<li><b>見直す</b><span>「評価済み一覧」は点数ごとに閉じて表示され、見出しをタップすると開きます。行をタップすればその場で修正でき、お気に入りや点数で絞り込んで画像保存もできます。</span></li>'+
@@ -984,7 +1046,7 @@ var TUTORIAL_STEPS = [
      '<li><b>主催者が取り込む</b><span>「配布と回収」で提出ファイルをまとめて取り込むか、提出JSONを貼り付けます。自己チームへの評価は自動でスキップされ、同じ評価者の再提出は上書きされます。</span></li>'+
      '<li><b>集計を見る</b><span>順位は最低点除外平均順に表示され、チーム別集計や集計・感想一覧のCSV出力もできます。</span></li>'+
      '<li><b>TJAnalyzer形式に変換</b><span>主催者・評価者どちらのモードにもある「TJAnalyzer形式に変換」の枠で、現在のデータや、JSONファイル・貼り付けたJSONをTJAnalyzer形式のCSVに変換してダウンロード／コピーできます。変換CSVの本名義（evaluator_name）は、評価者モード「あなたについて」の本名義欄か枠内の入力欄で指定でき（両者は連動します）、初期値は空欄です（空欄ならJSONの評価者名をそのまま使います。入力値は保存されます）。変換しても現在のデータは変わりません。</span></li>'+
-     '<li><b>やり直したいとき</b><span>評価者は「自分の評価をリセット」、主催者は「空の状態に戻す」で消せます。保存データを全部消して、チュートリアル表示も含め初めて開いたときの状態に戻す「オールリセット」もあります。どちらも確認ダイアログが出て、元に戻せないため、先にJSONで控えてください。</span></li>'+
+     '<li><b>やり直したいとき</b><span>評価者は「自分の評価をリセット」、主催者は「空の状態に戻す」で消せます。保存データを全部消して、モード選択画面から始まる初めて開いたときの状態に戻す「オールリセット」もあります。どちらも確認ダイアログが出て、元に戻せないため、先にJSONで控えてください。</span></li>'+
      '</ol>'+
      '<p style="margin-top:14px">この説明は、画面上部の「使い方」ボタンからいつでも見直せます。</p>'}
 ];
@@ -1376,8 +1438,26 @@ function init(){
   }
   // 保存済みデータの duplicateLimit はそのまま尊重する（強制移行しない）。
   // 制限なしにしたい場合は主催者設定で0に変更でき、その設定が保存される。
-  setMode(me.mode==="org" ? "org" : "eval");
-  maybeShowTutorial();
+  // 初回起動（データ未読み込みで、まだモードを選んでいない）は
+  // モード選択画面から始める。既にデータがある場合は選択画面を出さず、
+  // 保存されたモードで開く。評価者を選んでCSV読み込み待ちのまま
+  // 閉じた場合は、そのステップから再開する。
+  var onboardFlag=null;
+  try{ onboardFlag=localStorage.getItem(LS_ONBOARD); }catch(e){}
+  if(!isEmpty()){
+    onboardStep=null;
+    if(onboardFlag!=="done") onboardSetFlag("done");
+  }else if(onboardFlag==="csv"){
+    onboardStep="csv";
+  }else if(onboardFlag==="done"){
+    onboardStep=null;
+  }else{
+    onboardStep="mode";
+  }
+  setMode(onboardStep==="csv" ? "eval" : (me.mode==="org" ? "org" : "eval"));
+  // チュートリアルは案内ステップの完了後に表示する（順序: モード選択
+  // → 配布用CSV読み込み → チュートリアル）。「使い方」からは常時見られる。
+  if(!onboardStep) maybeShowTutorial();
   // 初期表示ではインジケータをアニメーションさせず、位置が決まってから有効化
   requestAnimationFrame(function(){ requestAnimationFrame(function(){
     var seg=document.getElementById("modeSeg");
@@ -1396,7 +1476,8 @@ function setMode(m){
   document.getElementById("orgView").className = m==="org"?"":"hidden";
   document.getElementById("evalView").className = m==="eval"?"":"hidden";
   render();
-  var view=document.getElementById(m==="org"?"orgView":"evalView");
+  var view=document.getElementById(
+    onboardStep ? "onboardView" : (m==="org"?"orgView":"evalView"));
   if(initial){
     // 初期表示のみ、カードを軽く stagger で出現させる
     view.classList.add("anim-in");
@@ -1412,30 +1493,78 @@ function setMode(m){
 }
 function render(){
   if(!state) return;
+  var seg=document.getElementById("modeSeg");
+  var onboard=document.getElementById("onboardView");
+  if(onboardStep){
+    // 案内ステップ中はヘッダーのモード切替を隠し、選択画面だけを出す
+    document.getElementById("compSubtitle").textContent =
+      onboardStep==="mode" ? "モードを選んでください"
+                           : "配布用CSVを読み込んでください";
+    if(seg) seg.classList.add("hidden");
+    document.getElementById("orgView").classList.add("hidden");
+    document.getElementById("evalView").classList.add("hidden");
+    onboard.classList.remove("hidden");
+    var changed = lastOnboardStep!==onboardStep;
+    lastOnboardStep=onboardStep;
+    onboard.classList.toggle("anim-in", changed);
+    renderOnboard();
+    if(changed) setTimeout(function(){ onboard.classList.remove("anim-in"); }, 1000);
+    return;
+  }
+  lastOnboardStep=null;
+  if(seg) seg.classList.remove("hidden");
+  onboard.classList.add("hidden");
+  onboard.innerHTML="";
+  document.getElementById("orgView").className = mode==="org"?"":"hidden";
+  document.getElementById("evalView").className = mode==="eval"?"":"hidden";
   document.getElementById("compSubtitle").textContent = isEmpty()
     ? "データ未読み込み"
     : (state.name ? state.name + "　" : "") +
       teams().length + "チーム / " + state.entries.length + "譜面 / 評価 " + state.evaluations.length + "件";
   if(mode==="org") renderOrg(); else renderEval();
   labelTables(document.getElementById(mode==="org"?"orgView":"evalView"));
+  if(pendingTutorial){ pendingTutorial=false; maybeShowTutorial(); }
 }
 
-// ================= 主催者モード =================
-function switchHTML(checked, onchange, disabled){
-  return '<label class="switch"><input type="checkbox" '+(checked?"checked":"")+
-    (disabled?" disabled":"")+' onchange="'+onchange+'"><span class="slider"></span></label>';
+// ================= 初回起動の案内ステップ =================
+// 1) 評価者／主催者モードの2択 → 2) 評価者なら配布用CSVの読み込み。
+// 選択は me.mode と LS_ONBOARD に保存し、次回はそのモードで開く。
+// オールリセットで LS_ONBOARD も消えるため、再び選択画面から始まる。
+function onboardSetFlag(v){
+  try{
+    if(v) localStorage.setItem(LS_ONBOARD, v);
+    else localStorage.removeItem(LS_ONBOARD);
+  }catch(e){}
 }
-function renderOrg(){
-  var h = "", empty = isEmpty(), dis = empty ? " disabled" : "";
-  if(empty) h += emptyGuideHTML("org");
-  h += '<h2>大会設定</h2><div class="card">';
-  h += '<div class="row"><label>大会名</label><input type="text" class="grow comp-name" value="'+esc(state.name)+
-       '" placeholder="大会名を入力" onchange="state.name=this.value;save();render()">';
-  h += '<label>点数被り許容数</label><input type="number" min="0" max="99" style="width:76px" value="'+dupLimit()+
-       '" onchange="state.duplicateLimit=Math.min(99,Math.max(0,parseInt(this.value)||0));save();render()">';
-  h += '<span class="note">初期値は5回。0にするとこのデータは制限なしになります（使用回数のカウント表示は続けます）。変更は自動で保存されます</span></div></div>';
+function onboardProgressHTML(stepNum){
+  return '<div class="onboard-progress" aria-hidden="true">'+
+    '<i class="on"></i><i'+(stepNum>=2?' class="on"':'')+'></i></div>';
+}
+function renderOnboard(){
+  var h="";
+  if(onboardStep==="mode"){
+    h += '<div class="onboard">'+onboardProgressHTML(1);
+    h += '<div class="onboard-kicker">ステップ 1 / 2　モード選択</div>';
+    h += '<h2 class="onboard-title" id="onboardTitle" tabindex="-1">どちらで使いますか？</h2>';
+    h += '<p class="onboard-lead">立場に合わせて選んでください。選んだモードは保存されて次回もそのモードで開き、後から画面上部の切り替えでいつでも変更できます。</p>';
+    h += '<div class="mode-grid">';
+    h += '<button type="button" class="mode-card" onclick="chooseOnboardMode(\'eval\')">'+
+      '<span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>'+
+      '<span class="mode-name">評価者モード</span>'+
+      '<span class="mode-desc">譜面を評価する人向け。主催者から配布された評価用CSV／JSONを読み込んで、点数・お気に入り・感想を付けて提出します。次に配布用CSVの読み込みへ進みます。</span>'+
+      '<span class="mode-go">評価者モードではじめる ›</span></button>';
+    h += '<button type="button" class="mode-card" onclick="chooseOnboardMode(\'org\')">'+
+      '<span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4a3 3 0 0 1 6 0"/><path d="M9 11h6M9 15h6"/></svg></span>'+
+      '<span class="mode-name">主催者モード</span>'+
+      '<span class="mode-desc">大会を運営する人向け。スプレッドシートやCSVから譜面を取り込んで大会を設定し、評価者へ配布用データを作ります。集まった提出の集計もこちらです。</span>'+
+      '<span class="mode-go">主催者モードではじめる ›</span></button>';
+    h += '</div>';
+    h += '<div class="onboard-help"><button type="button" class="btn sub small" onclick="showTutorial()">使い方を見る</button></div>';
+    h += '</div>';
+  }else{
+    h += '<div class="onboard">'+onboardProgressHTML(2);
+    h += '<div class="onboard-kicker">ステップ 2 / 2　評価者モード</div>';
+    h += '<h2 class="onboard-title" id="onboardTitle" tabindex="-1">配布された評価用CSVを読み込んでください</h2>';
+    h += '<p class="onboard-lead">主催者から受け取ったTJAnalyzer評価用CSVを読み込むと、大会名・譜面・点数かぶり上限が反映されて、通常の評価者画面へ進みます。配布用（点数なし）も、点数が入っている提出／途中保存CSVも同じ入口で読み込め、点数入りならその評価（点数・お気に入り・感想）も引き継がれます。</p>';
 
-  h += '<h2>スプレッドシートから取り込み</h2><div class="card">';
-  h += '<div class="row"><input type="url" id="sheetUrl" class="grow" value="'+esc(sheetUrlVal)+'" placeholder="https://docs.google.com/spreadsheets/d/… のURLを貼り付け" aria-label="スプレッドシートURL" autocomplete="off" oninput="sheetUrlVal=this.value">';
-  h += '<button class="btn" onclick="importFromUrl()">取り込む</button></div>';
-  h += '<div cla
+    h += '<div class="card onboard-card" style="margin-top:18px"><h3>TJAnalyzer評価用CSV</
