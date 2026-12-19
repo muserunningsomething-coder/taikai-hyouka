@@ -410,7 +410,7 @@ input[type=text],input[type=url],input[type=number],select,textarea{
 .badge,.comment-badge{transition:background-color .25s ease,color .25s ease}
 
 /* 感想欄・インライン修正パネルの開閉（高さ＋透明度。JSの animatePanel が駆動） */
-.comment-wrap.animating,.editpanel.animating,.scoregroup-body.animating,.form-detail.animating,#formListCard.animating{overflow:hidden;
+.comment-wrap.animating,.editpanel.animating,.scoregroup-body.animating,.form-detail.animating,#formListCard.animating,#loadCard.animating{overflow:hidden;
   transition:height .36s var(--ios),opacity .28s ease,
     padding-top .36s var(--ios),padding-bottom .36s var(--ios),
     margin-top .36s var(--ios),margin-bottom .36s var(--ios)}
@@ -759,6 +759,11 @@ var scoredOpen = {};
 var evalListOpen = false;
 // フォーム入力用一覧を開いているか。普段は見出しだけ表示し、タップで開く。
 var formListOpen = false;
+// 評価者モード先頭の読み込み枠を開いているか。譜面が読み込み済みのときは
+// 普段は「別のCSV/JSONを読み込む」の見出しだけ表示し、タップで開く。
+// 未読み込み（譜面なし）のときはこの値にかかわらず大きく表示する。
+// CSV／JSONの読み込みが完了したら false に戻して自動で畳む。
+var loadCardOpen = false;
 // アニメーション用（表示だけ。データや入力保持には影響しない）
 var modeInitialized = false, viewAnimTimer = null;
 var prevDist = null;              // 点数分布バーの直前の高さ（%）
@@ -1567,4 +1572,9 @@ function renderOnboard(){
     h += '<h2 class="onboard-title" id="onboardTitle" tabindex="-1">配布された評価用CSVを読み込んでください</h2>';
     h += '<p class="onboard-lead">主催者から受け取ったTJAnalyzer評価用CSVを読み込むと、大会名・譜面・点数かぶり上限が反映されて、通常の評価者画面へ進みます。配布用（点数なし）も、点数が入っている提出／途中保存CSVも同じ入口で読み込め、点数入りならその評価（点数・お気に入り・感想）も引き継がれます。</p>';
 
-    h += '<div class="card onboard-card" style="margin-top:18px"><h3>TJAnalyzer評価用CSV</
+    h += '<div class="card onboard-card" style="margin-top:18px"><h3>TJAnalyzer評価用CSV</h3>';
+    h += '<div class="note">チーム名は team_name 列、曲名は song_title 列の値をそのまま使います（サブタイトルはなし）。</div>';
+    h += '<div class="row"><label for="onboardCsvFile">評価用CSVファイル</label>'+
+      '<input type="file" id="onboardCsvFile" accept=".csv,.txt,text/csv,text/plain" onclick="this.value=\'\'" onchange="onboardLoadFile(this,\'csv\')"></div>';
+    h += '<details><summary>CSVを貼り付けて読み込む（ファイルが開けないとき）</summary>';
+    h += '<textarea class="paste-json" id="onboardCsvPaste" placeholder="TJAnalyzer評価用CSVをここに貼り付け" oninput="onboardCsvPasteVal=this.value">'+
