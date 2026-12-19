@@ -1,3 +1,20 @@
-<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>大会評価集計システム</title><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="大会評価"><meta name="theme-color" content="#f2f2f7"></head><body><p style="font-family:sans-serif;padding:24px">読み込み中…</p><script>
-Promise.all([fetch("app-part1.txt").then(r=>r.text()),fetch("app-part2.txt").then(r=>r.text())]).then(function(p){document.open();document.write(p[0]+p[1]);document.close();}).catch(function(e){document.body.innerHTML="<p style='font-family:sans-serif;padding:24px'>読み込みに失敗しました。再読み込みしてください。</p>";});
-</script></body></html>
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="大会評価">
+<meta name="theme-color" content="#F2F2F7">
+<title>大会評価集計システム</title>
+</head>
+<body>
+<script>
+Promise.all([1,2,3].map(function(i){return fetch("app-part"+i+".txt").then(function(r){return r.text();});}))
+.then(function(ps){document.open();document.write(ps.join(""));document.close();})
+.catch(function(e){document.body.textContent="読み込みに失敗しました。再読み込みしてください。";});
+</script>
+</body>
+</html>
