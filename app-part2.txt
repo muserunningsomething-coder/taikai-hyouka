@@ -1,14 +1,4 @@
-e.intention||""),
-      requestComment:!!e.requestComment});
-  });
-  var outEvals=[];
-  (Array.isArray(evaluations)?evaluations:[]).forEach(function(ev){
-    if(!ev || typeof ev!=="object") return;
-    var entryId=(typeof ev.entryId==="string" && remap[ev.entryId])?remap[ev.entryId]:ev.entryId;
-    if(!used[entryId]) return;
-    var score=Number(ev.score);
-    if(!isFinite(score)) return;
-    outEvals.push({evaluator:String(ev.evaluator||""),
+ush({evaluator:String(ev.evaluator||""),
       evaluatorTeam:String(ev.evaluatorTeam||""), entryId:entryId,
       score:Math.min(100,Math.max(0,Math.round(score))),
       comment:String(ev.comment||""), favorite:!!ev.favorite});
@@ -19,6 +9,9 @@ e.intention||""),
 // ---- 初期化 ----
 function init(){
   try{ var m=localStorage.getItem(LS_ME); if(m) me=Object.assign(me,JSON.parse(m)); }catch(e){}
+  // 保存済みの本名義があれば使う（空欄で保存した場合もそのまま空欄。
+  // 未保存のときだけ初期値「限界集落」）
+  try{ var tn=localStorage.getItem(LS_TJ_NAME); if(tn!==null) tjNameVal=tn; }catch(e){}
   try{ var s=localStorage.getItem(LS_KEY); if(s) state=JSON.parse(s); }catch(e){}
   if(!state || !Array.isArray(state.entries)){
     // 保存データがない（初めて開いた）場合は空状態から始める。
@@ -563,6 +556,9 @@ function tjConvertData(d, fallbackEvaluator){
     memberOrder[e.id]=teamCounts[e.team];
     if(!(e.team in teamOrders)) teamOrders[e.team]=++teamSeq;
   });
+  // 本名義（evaluator_name）の上書き: 入力欄に値があれば全行その名前になり、
+  // 空欄ならJSONの評価者名をそのまま使う
+  var tjName=String(tjNameVal||"").trim();
   var lines=[TJ_HEADER.map(csvCell).join(",")];
   evaluators.forEach(function(v){
     entries.forEach(function(e){
@@ -573,7 +569,7 @@ function tjConvertData(d, fallbackEvaluator){
         songIds[e.id], e.song, e.compName,
         e.requestComment?"TRUE":"FALSE",
         0, 100, "TRUE", maxTie, 65, 80, "", "", 50, 200, "", "", "",
-        v.name, ev?ev.score:"", (ev&&ev.favorite)?"TRUE":"FALSE",
+        tjName||v.name, ev?ev.score:"", (ev&&ev.favorite)?"TRUE":"FALSE",
         (v.team && v.team===e.team)?"TRUE":"FALSE",
         ev?ev.comment:"", savedAt
       ].map(csvCell).join(","));
@@ -599,6 +595,9 @@ function tjAnalyzerHTML(which){
   var empty=isEmpty();
   var h='<h2 style="text-transform:none">TJAnalyzer形式に変換</h2><div class="card">';
   h+='<div class="note">このアプリのJSON（配布用・提出・全データ）を、TJAnalyzer形式（format_version 0.3）のCSVに変換します。評価者ごとに全譜面分の行を作り、未評価の譜面は点数空欄になります。変換しても現在のデータは変わりません。</div>';
+  h+='<div class="row" style="margin-top:10px"><label for="tjName-'+which+'">本名義（評価者名）</label>'+
+     '<input type="text" class="grow" id="tjName-'+which+'" value="'+esc(tjNameVal)+'" placeholder="空欄ならJSONの評価者名" autocomplete="off" oninput="setTjName(this.value)"></div>';
+  h+='<div class="note">変換CSVの evaluator_name（本名義）をこの名前で上書きします。複数評価者がいる場合は全行この名前になります。空欄にするとJSONの評価者名をそのまま使います。入力値は保存され、次回も残ります。</div>';
   h+='<div class="row" style="margin-top:10px"><button class="btn" onclick="convertCurrentTJ()"'+(empty?" disabled":"")+'>現在のデータを変換</button>';
   h+='<span class="note">'+(empty
     ? '譜面を読み込むと、現在開いているデータをそのまま変換できます。下のファイル選択・貼り付けは、読み込んでいなくても使えます。'
@@ -614,6 +613,16 @@ function tjAnalyzerHTML(which){
      '<span class="note">変換したCSVを読み込むページです。新しいタブで開きます。</span></div>';
   h+='</div>';
   return h;
+}
+// 本名義の入力を保持・保存し、もう一方のモードの入力欄にも反映する
+// （再描画すると入力中のフォーカスが外れるため、値だけ同期する）
+function setTjName(v){
+  tjNameVal=v;
+  try{ localStorage.setItem(LS_TJ_NAME, v); }catch(e){}
+  ["org","eval"].forEach(function(w){
+    var el=document.getElementById("tjName-"+w);
+    if(el && el.value!==v) el.value=v;
+  });
 }
 function setTjStatus(msg){
   tjStatus=msg;
@@ -738,9 +747,11 @@ function allReset(){
       localStorage.removeItem(LS_KEY);
       localStorage.removeItem(LS_ME);
       localStorage.removeItem(LS_TUTORIAL);
+      localStorage.removeItem(LS_TJ_NAME);
     }catch(e){}
     state=initialCompetition();
     me={team:"",name:"",request:false};
+    tjNameVal="限界集落";
     showArtist=true;
     clearTransientState(true);
     orgStatus=""; evalStatus="";
