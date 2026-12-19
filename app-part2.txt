@@ -1,3 +1,5 @@
+.toggle("hidden",!mate);
+    el.style.borderBottom="";
     if(info.show){ matched++; lastVisible=el; }
     if(info.direct && keywords.length) direct++;
   });
@@ -58,7 +60,7 @@ function initialCompetition(){
     entries.push({id:"e"+String(entries.length+1).padStart(3,"0"),teamNo:f[0],team:f[1],
       song:f[2],artist:f[3],compName:f[4],intention:"",requestComment:false});
   });
-  return {name:"ボーカロイド限定大会3",duplicateLimit:0,entries:entries,evaluations:[]};
+  return {name:"ボーカロイド限定大会3",duplicateLimit:5,entries:entries,evaluations:[]};
 }
 function truthy(s){
   s=String(s||"").trim().toLowerCase();
@@ -127,11 +129,8 @@ function init(){
   try{ var m=localStorage.getItem(LS_ME); if(m) me=Object.assign(me,JSON.parse(m)); }catch(e){}
   try{ var s=localStorage.getItem(LS_KEY); if(s) state=JSON.parse(s); }catch(e){}
   if(!state || !state.entries){ state=initialCompetition(); save(); }
-  // 既存データ（旧既定の上限5入り等）は制限なしに寄せる。
-  // 主催者が設定UIで上限を入れた場合（duplicateLimitConfigured）だけ、その上限を保持する。
-  if(!state.duplicateLimitConfigured && state.duplicateLimit!==0){
-    state.duplicateLimit=0; save();
-  }
+  // 保存済みデータの duplicateLimit はそのまま尊重する（強制移行しない）。
+  // 制限なしにしたい場合は主催者設定で0に変更でき、その設定が保存される。
   setMode(me.mode==="org" ? "org" : "eval");
   // 初期表示ではインジケータをアニメーションさせず、位置が決まってから有効化
   requestAnimationFrame(function(){ requestAnimationFrame(function(){
@@ -184,8 +183,8 @@ function renderOrg(){
   h += '<div class="row"><label>大会名</label><input type="text" class="grow" value="'+esc(state.name)+
        '" onchange="state.name=this.value;save();render()">';
   h += '<label>点数被り許容数</label><input type="number" min="0" max="99" style="width:76px" value="'+dupLimit()+
-       '" onchange="state.duplicateLimit=Math.min(99,Math.max(0,parseInt(this.value)||0));state.duplicateLimitConfigured=true;save();render()">';
-  h += '<span class="note">0 = 制限なし（同じ点数の使用回数を数えて表示するだけです）。上限を入れると、同じ点数はその回数までしか使えなくなります</span></div></div>';
+       '" onchange="state.duplicateLimit=Math.min(99,Math.max(0,parseInt(this.value)||0));save();render()">';
+  h += '<span class="note">初期値は5回。0にするとこのデータは制限なしになります（使用回数のカウント表示は続けます）。変更は自動で保存されます</span></div></div>';
 
   h += '<h2>スプレッドシートから取り込み</h2><div class="card">';
   h += '<div class="row"><input type="url" id="sheetUrl" class="grow" value="'+esc(sheetUrlVal)+'" oninput="sheetUrlVal=this.value">';
@@ -408,8 +407,11 @@ function applyCompetitionJSON(d, isEval, onApplied){
     throw new Error("譜面データ（entries）がありません。JSON全文が貼れているか確認してください");
   var incomingEvals=Array.isArray(d.evaluations)?d.evaluations:[];
   function apply(){
-    // 読み込んだJSONに上限（duplicateLimit:5等）が入っていても、既定は制限なしにする
-    state={name:d.name||"大会",duplicateLimit:0,
+    // duplicateLimit は読み込んだデータの値をそのまま尊重する
+    // （0 = 制限なし、5 = 5回まで。値がない／不正な場合だけ既定の5）
+    var dl=parseInt(d.duplicateLimit,10);
+    state={name:d.name||"大会",
+           duplicateLimit:(isFinite(dl)&&dl>=0)?dl:5,
            entries:d.entries,evaluations:incomingEvals};
     drafts={}; commentOpen={}; editingId=null; editDraft=null; editCommentOpen=false;
     var msg="読み込み完了: "+teams().length+"チーム / "+state.entries.length+"譜面 / 評価"+state.evaluations.length+"件";
