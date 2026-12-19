@@ -62,6 +62,10 @@ textarea{width:100%;resize:vertical;min-height:64px}
 .btn:hover{opacity:.85}
 .btn.sub{background:var(--field);color:var(--accent)}
 .btn.danger{background:transparent;color:var(--red);padding:6px 10px}
+/* リセット: 赤系だが控えめに。確認ダイアログの実行ボタンだけ赤ベタにする */
+.btn.danger-soft{background:rgba(255,59,48,.1);color:var(--red)}
+.btn.danger-solid{background:var(--red);color:#fff}
+.reset-row{margin-top:14px;padding-top:14px;border-top:.5px solid var(--sep)}
 .btn.small{padding:5px 13px;font-size:13px}
 .btn:disabled{opacity:.4;cursor:default}
 .note{color:var(--muted);font-size:13px}
@@ -122,6 +126,7 @@ input[type=file]{max-width:100%;min-height:36px;padding:6px 0}
 .modal{background:var(--card);border-radius:20px;max-width:340px;width:100%;padding:22px 20px 14px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.25)}
 .modal p{margin:0 0 18px;font-size:15px;white-space:pre-wrap}
 .modal .acts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.modal .acts .btn{padding-left:6px;padding-right:6px;white-space:nowrap}
 .modal.wide{max-width:560px;text-align:left}
 .modal.wide h3{margin:0 0 6px;font-size:17px}
 .modal.wide .acts{grid-template-columns:1fr 1fr 1fr}
@@ -566,6 +571,7 @@ var modeInitialized = false, viewAnimTimer = null;
 var prevDist = null;              // 点数分布バーの直前の高さ（%）
 var pendingEditAnim = null;       // 展開アニメーションする修正パネルの譜面ID
 var editClosingId = null;         // 折りたたみアニメーション中の修正パネル
+var suppressDraftCapture = false; // リセット直後の再描画で、消した下書きを拾い直さない
 
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
@@ -776,12 +782,17 @@ function animatePanel(el, open, done, fromZero){
   }, 400);
 }
 
-function showConfirm(msg, onOk){
+// opts: {okLabel:"リセットする", danger:true} で実行ボタンの文言と色を変えられる
+function showConfirm(msg, onOk, opts){
+  opts=opts||{};
   var root=document.getElementById("modalRoot");
   root.innerHTML='<div class="modal-back"><div class="modal" role="alertdialog" aria-modal="true"><p></p>'+
     '<div class="acts"><button class="btn sub" id="modalCancel">キャンセル</button>'+
-    '<button class="btn" id="modalOk">実行する</button></div></div></div>';
-  root.querySelector("p").textContent=msg;
+    '<button class="btn'+(opts.danger?" danger-solid":"")+'" id="modalOk"></button></div></div></div>';
+  document.getElementById("modalOk").textContent=opts.okLabel||"実行する";
+  var p=root.querySelector("p");
+  p.textContent=msg;
+  if(opts.danger){ p.style.textAlign="left"; p.style.fontSize="14px"; }
   var back=root.querySelector(".modal-back"), closing=false;
   function onKey(ev){ if(ev.key==="Escape") close(); }
   document.addEventListener("keydown", onKey);
@@ -947,4 +958,62 @@ function initialCompetition(){
     var f=line.split("\t");
     if(f.length<5) return;
     entries.push({id:"e"+String(entries.length+1).padStart(3,"0"),teamNo:f[0],team:f[1],
-      song:f[2],ar
+      song:f[2],artist:f[3],compName:f[4],intention:"",requestComment:false});
+  });
+  return {name:"ボーカロイド限定大会3",duplicateLimit:5,entries:entries,evaluations:[]};
+}
+function truthy(s){
+  s=String(s||"").trim().toLowerCase();
+  return ["○","◯","有","あり","希望","true","1","yes","y","✓","✔","〇","on"].indexOf(s)>=0;
+}
+function parseCSVRows(text, delim){
+  var rows=[], row=[], cell="", inQ=false;
+  for(var i=0;i<text.length;i++){
+    var c=text[i];
+    if(inQ){
+      if(c==='"'){ if(text[i+1]==='"'){ cell+='"'; i++; } else inQ=false; }
+      else cell+=c;
+    }else if(c==='"' && cell===""){ inQ=true; }
+    else if(c===delim){ row.push(cell); cell=""; }
+    else if(c==="\n"){ row.push(cell); rows.push(row); row=[]; cell=""; }
+    else if(c!=="\r"){ cell+=c; }
+  }
+  if(cell!==""||row.length){ row.push(cell); rows.push(row); }
+  return rows;
+}
+function parseSheet(text){
+  text=String(text||"").replace(/^\ufeff/,"");
+  if(!text.trim()) throw new Error("データが空です");
+  var delim=",";
+  text.split("\n").slice(0,10).forEach(function(line){ if(line.indexOf("\t")>=0) delim="\t"; });
+  var rows=parseCSVRows(text, delim);
+  var headerIdx=-1, col={};
+  for(var i=0;i<rows.length;i++){
+    var m={};
+    rows[i].forEach(function(cell,j){
+      var h=String(cell).trim();
+      if(["No.","No","番号","チームNo","チームNo."].indexOf(h)>=0 || /No\.$/.test(h)) m.teamNo=j;
+      else if(h==="チーム名"||h==="チーム") m.team=j;
+      else if(["曲名","TITLE","タイトル","曲"].indexOf(h)>=0) m.song=j;
+      else if(["作曲者名","作曲者","アーティスト名","アーティスト","SUBTITLE"].indexOf(h)>=0) m.artist=j;
+      else if(h==="大会名義") m.compName=j;
+      else if(h==="本名義") m.realName=j;
+      else if(h==="意気込み") m.intention=j;
+      else if(h==="感想希望") m.request=j;
+    });
+    if(m.song!=null){ headerIdx=i; col=m; break; }
+  }
+  var start=0;
+  if(headerIdx>=0) start=headerIdx+1;
+  else col={teamNo:0,team:1,song:3,artist:4,compName:5,intention:6};
+  function get(row,key){ var j=col[key]; return (j==null||j>=row.length)?"":String(row[j]).trim(); }
+  var entries=[], lastNo="", lastTeam="";
+  rows.slice(start).forEach(function(row){
+    var song=get(row,"song");
+    if(!song) return;
+    var no=get(row,"teamNo"); if(no) lastNo=no;
+    var team=get(row,"team")||get(row,"realName");
+    if(team) lastTeam=team; else team=lastTeam;
+    if(!team) team="（チーム未設定）";
+    entries.push({id:"e"+String(entries.length+1).padStart(3,"0"),teamNo:lastNo,team:team,
+      song:song,artist:get(row,"art
