@@ -1,9 +1,3 @@
-ywords.length>0;
-    el.classList.toggle("hidden",!info.show);
-    el.classList.toggle("team-mate",mate);
-    var badge=document.getElementById("eval-sameteam-"+e.id);
-    if(badge) badge.classList.toggle("hidden",!mate);
-    el.style.borderBottom="";
     if(info.show){ matched++; lastVisible=el; }
     if(info.direct && keywords.length) direct++;
   });
@@ -64,7 +58,7 @@ function initialCompetition(){
     entries.push({id:"e"+String(entries.length+1).padStart(3,"0"),teamNo:f[0],team:f[1],
       song:f[2],artist:f[3],compName:f[4],intention:"",requestComment:false});
   });
-  return {name:"ボーカロイド限定大会3",duplicateLimit:5,entries:entries,evaluations:[]};
+  return {name:"ボーカロイド限定大会3",duplicateLimit:0,entries:entries,evaluations:[]};
 }
 function truthy(s){
   s=String(s||"").trim().toLowerCase();
@@ -133,6 +127,11 @@ function init(){
   try{ var m=localStorage.getItem(LS_ME); if(m) me=Object.assign(me,JSON.parse(m)); }catch(e){}
   try{ var s=localStorage.getItem(LS_KEY); if(s) state=JSON.parse(s); }catch(e){}
   if(!state || !state.entries){ state=initialCompetition(); save(); }
+  // 既存データ（旧既定の上限5入り等）は制限なしに寄せる。
+  // 主催者が設定UIで上限を入れた場合（duplicateLimitConfigured）だけ、その上限を保持する。
+  if(!state.duplicateLimitConfigured && state.duplicateLimit!==0){
+    state.duplicateLimit=0; save();
+  }
   setMode(me.mode==="org" ? "org" : "eval");
   // 初期表示ではインジケータをアニメーションさせず、位置が決まってから有効化
   requestAnimationFrame(function(){ requestAnimationFrame(function(){
@@ -184,9 +183,9 @@ function renderOrg(){
   h += '<h2>大会設定</h2><div class="card">';
   h += '<div class="row"><label>大会名</label><input type="text" class="grow" value="'+esc(state.name)+
        '" onchange="state.name=this.value;save();render()">';
-  h += '<label>点数被り許容数</label><input type="number" min="1" max="99" style="width:76px" value="'+state.duplicateLimit+
-       '" onchange="state.duplicateLimit=Math.max(1,parseInt(this.value)||5);save();render()">';
-  h += '<span class="note">同じ点数をこの回数まで使えます</span></div></div>';
+  h += '<label>点数被り許容数</label><input type="number" min="0" max="99" style="width:76px" value="'+dupLimit()+
+       '" onchange="state.duplicateLimit=Math.min(99,Math.max(0,parseInt(this.value)||0));state.duplicateLimitConfigured=true;save();render()">';
+  h += '<span class="note">0 = 制限なし（同じ点数の使用回数を数えて表示するだけです）。上限を入れると、同じ点数はその回数までしか使えなくなります</span></div></div>';
 
   h += '<h2>スプレッドシートから取り込み</h2><div class="card">';
   h += '<div class="row"><input type="url" id="sheetUrl" class="grow" value="'+esc(sheetUrlVal)+'" oninput="sheetUrlVal=this.value">';
@@ -379,7 +378,7 @@ function importFromPaste(){
   parseText(t);
 }
 function distributionData(){
-  return {name:state.name,duplicateLimit:state.duplicateLimit,entries:state.entries,evaluations:[]};
+  return {name:state.name,duplicateLimit:dupLimit(),entries:state.entries,evaluations:[]};
 }
 function exportDistribution(){
   downloadWithFeedback(sanitizeFile(state.name)+"_配布用.json",
@@ -409,7 +408,8 @@ function applyCompetitionJSON(d, isEval, onApplied){
     throw new Error("譜面データ（entries）がありません。JSON全文が貼れているか確認してください");
   var incomingEvals=Array.isArray(d.evaluations)?d.evaluations:[];
   function apply(){
-    state={name:d.name||"大会",duplicateLimit:d.duplicateLimit||5,
+    // 読み込んだJSONに上限（duplicateLimit:5等）が入っていても、既定は制限なしにする
+    state={name:d.name||"大会",duplicateLimit:0,
            entries:d.entries,evaluations:incomingEvals};
     drafts={}; commentOpen={}; editingId=null; editDraft=null; editCommentOpen=false;
     var msg="読み込み完了: "+teams().length+"チーム / "+state.entries.length+"譜面 / 評価"+state.evaluations.length+"件";
@@ -793,7 +793,9 @@ function renderEval(){
   h += '<div class="distlabels">'+buckets.map(function(b,i){
     return '<span title="'+distRanges[i]+'">'+distLabels[i]+'<br>'+b+'</span>'; }).join("")+'</div>';
   h += '<div class="note" style="margin-top:10px">点数の目安: 良譜面は70点。全体の平均は65〜80点、最高点80〜89点／最低点50〜60点／平均70〜75点くらいが目安です。'+
-       '同じ点数は'+state.duplicateLimit+'回まで使えます。50点未満は感想200文字以上が必須です。</div>';
+       (dupLimit()>0 ? '同じ点数は'+dupLimit()+'回まで使えます。'
+                     : '同じ点数は何回でも使えます（使用回数は数えて表示します）。')+
+       '50点未満は感想200文字以上が必須です。</div>';
   h += '<div class="row" style="margin-top:12px"><button class="btn" onclick="exportSubmission()">提出用ファイルを出力</button>';
   h += '<button class="btn sub" onclick="copySubmission()">提出JSONをコピー</button>';
   h += '<span class="note">自分の評価だけを含むJSONを主催者に送ってください。ファイルが出力できない場合は「提出JSONをコピー」でコピーし、メモやメッセージに貼って送る／別端末の「JSONを貼り付けて読み込む」に貼って引き継げます</span>';
@@ -813,9 +815,11 @@ function renderEval(){
       if(ev.score!==prevScore){
         if(prevScore!==null) h += '</div>';
         prevScore=ev.score;
-        var c=dupCounts[ev.score], limit=state.duplicateLimit;
-        var headCls = c>=limit ? " sg-full" : (c===limit-1 ? " sg-warn" : "");
-        var limitText = c>=limit ? "被り "+c+" / "+limit+"・上限到達"
+        var c=dupCounts[ev.score], limit=dupLimit();
+        var headCls = limit>0 && c>=limit ? " sg-full"
+          : (limit>0 && c===limit-1 ? " sg-warn" : "");
+        var limitText = limit<=0 ? "被り "+c+"回"
+          : c>=limit ? "被り "+c+" / "+limit+"・上限到達"
           : c===limit-1 ? "被り "+c+" / "+limit+"・あと1回で上限"
           : "被り "+c+" / "+limit+"・あと"+(limit-c)+"回使えます";
         h += '<div class="scoregroup"><div class="scoregroup-head'+headCls+'">'+
@@ -845,7 +849,9 @@ function renderEval(){
       }
     });
     if(prevScore!==null) h += '</div>';
-    h += '<div class="note" style="margin-top:12px">点数ごとにまとめ、見出しに被り数（×n）と上限までの残りを表示しています（あと1回で上限はオレンジ、上限到達は赤）。赤字＝お気に入り、太字＝自分の最高点。行をタップするとその場で点数・お気に入り・感想を修正できます。</div></div>';
+    h += '<div class="note" style="margin-top:12px">点数ごとにまとめ、見出しに被り数（×n）を表示しています'+
+      (dupLimit()>0 ? '（上限までの残りも表示。あと1回で上限はオレンジ、上限到達は赤）' : '（点数かぶりの制限はありません）')+
+      '。赤字＝お気に入り、太字＝自分の最高点。行をタップするとその場で点数・お気に入り・感想を修正できます。</div></div>';
   }
 
   // 評価対象
@@ -962,7 +968,13 @@ function updateDup(entryId, prefix){
       var e=entryById(ev.entryId); songs.push(e?e.song:ev.entryId);
     }
   });
-  var n=songs.length, limit=state.duplicateLimit;
+  var n=songs.length, limit=dupLimit();
+  if(limit<=0){
+    // 制限なし: 回数だけ数えて表示し、警告は出さない
+    el.innerHTML='<span class="note">'+score+"点は現在 "+n+"回使用中</span>"+
+      (n?'<div class="note">使用中: '+esc(songs.join("、"))+'</div>':"");
+    return;
+  }
   var label=score+"点は現在 "+n+" / "+limit+" 回使用中";
   if(n>=limit){
     el.innerHTML='<span class="err">'+label+"（上限到達・この点数は保存できません）</span>"+
@@ -1035,8 +1047,8 @@ function saveEvaluation(entryId, prefix, fromKeyboard){
   var sameCount=0;
   myEvaluations().forEach(function(ev){
     if(ev.entryId!==entryId && ev.score===score) sameCount++; });
-  if(sameCount>=state.duplicateLimit){
-    fail("同じ点数（"+score+"点）は"+state.duplicateLimit+"回までしか使えません（既に"+sameCount+"回使用中）"); return;
+  if(dupLimit()>0 && sameCount>=dupLimit()){
+    fail("同じ点数（"+score+"点）は"+dupLimit()+"回までしか使えません（既に"+sameCount+"回使用中）"); return;
   }
   var found=-1;
   state.evaluations.forEach(function(ev,i){
@@ -1112,7 +1124,7 @@ function copyFormRow(entryId){
   copyText(formRowTSV(e), "「"+e.song+"」の行をコピーしました");
 }
 function submissionData(){
-  return {name:state.name,duplicateLimit:state.duplicateLimit,entries:state.entries,
+  return {name:state.name,duplicateLimit:dupLimit(),entries:state.entries,
           evaluations:myEvaluations()};
 }
 function checkMeForExport(){
