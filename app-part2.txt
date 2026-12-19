@@ -1,8 +1,4 @@
-?▼?\tさたぱんP feat.初音ミク\tドパ剣、Swort動画\n26\tMechartnic\tMechanical White\t心象\t機械仕掛けの創作譜面ジャー\n27\tこの列ぼっちに厳しいよ地帯\tExit to\tSingh feat.足立レイ\tアナ雪って響きエッチだよねおじさん\n28\tこんにちは\t羽化未遂\t志乃々芽らいか feat.知声\t今日はいい天気ですね。\n28\tこんにちは\tTexture.\tMerina.\tお仕事は何されてますか。\n28\tこんにちは\tカエルのおどり\tきくお\t昨日の休日は何をされてましたか。";
-function initialCompetition(){
-  var entries=[];
-  INITIAL_TSV.split("\n").forEach(function(line){
-    var f=line.split("\t");
+");
     if(f.length<5) return;
     entries.push({id:"e"+String(entries.length+1).padStart(3,"0"),teamNo:f[0],team:f[1],
       song:f[2],artist:f[3],compName:f[4],intention:"",requestComment:false});
@@ -361,6 +357,7 @@ function applyCompetitionJSON(d, isEval, onApplied){
            duplicateLimit:(isFinite(dl)&&dl>=0)?dl:5,
            entries:d.entries,evaluations:incomingEvals};
     drafts={}; commentOpen={}; editingId=null; editDraft=null; editCommentOpen=false;
+    scoredOpen={}; // 読み込んだデータは評価済み一覧を閉じた状態から表示する
     var msg="読み込み完了: "+teams().length+"チーム / "+state.entries.length+"譜面 / 評価"+state.evaluations.length+"件";
     var evs=evaluators();
     if(incomingEvals.length && evs.length===1){
@@ -515,7 +512,7 @@ function copyCommentsCSV(){
 }
 function resetToInitial(){
   showConfirm("初期データ（ボーカロイド限定大会3・60譜面）に戻しますか？現在の評価も消えます。", function(){
-    state=initialCompetition(); drafts={}; commentOpen={};
+    state=initialCompetition(); drafts={}; commentOpen={}; scoredOpen={};
     orgStatus="初期データに戻しました"; save(); render();
   });
 }
@@ -762,7 +759,12 @@ function renderEval(){
     var filteredCounts={};
     filtered.forEach(function(ev){
       filteredCounts[ev.score]=(filteredCounts[ev.score]||0)+1; });
-    h += '<h2 class="scored-heading">評価済み一覧（点数降順）</h2><div class="card scored-card">';
+    h += '<div class="scored-heading-row"><h2 class="scored-heading">評価済み一覧（点数降順）</h2>'+
+      (filtered.length
+        ? '<button type="button" class="scored-all-btn" onclick="setAllScoreGroups(true)">すべて開く</button>'+
+          '<button type="button" class="scored-all-btn" onclick="setAllScoreGroups(false)">すべて閉じる</button>'
+        : '')+
+      '</div><div class="card scored-card">';
     // 絞り込みチップ＋件数＋画像保存
     h += '<div class="scored-tools"><div class="filter-row" role="group" aria-label="評価済み一覧の絞り込み">';
     h += '<button type="button" class="chip'+(scoredFilter.type==="all"?" on":"")+
@@ -783,7 +785,7 @@ function renderEval(){
       (scoredFilter.type==="all"
         ? sorted.length+'件'
         : filtered.length+'件 / 全'+sorted.length+'件')+'</span>'+
-      '<button type="button" class="btn small" onclick="saveScoredImage()">画像で保存</button></div>';
+      '<button type="button" class="btn small scored-image-btn" onclick="saveScoredImage()">画像で保存</button></div>';
     h += '<div class="status" id="scoredImageStatus" aria-live="polite"></div></div>';
     if(!filtered.length){
       h += '<div class="scored-empty">'+
@@ -796,7 +798,7 @@ function renderEval(){
     filtered.forEach(function(ev){
       var e=entryById(ev.entryId);
       if(ev.score!==prevScore){
-        if(prevScore!==null) h += '</div>';
+        if(prevScore!==null) h += '</div></div>';
         prevScore=ev.score;
         var c=dupCounts[ev.score], limit=dupLimit();
         var headCls = limit>0 && c>=limit ? " sg-full"
@@ -805,10 +807,18 @@ function renderEval(){
           : c>=limit ? "被り "+c+" / "+limit+"・上限到達"
           : c===limit-1 ? "被り "+c+" / "+limit+"・あと1回で上限"
           : "被り "+c+" / "+limit+"・あと"+(limit-c)+"回使えます";
-        h += '<div class="scoregroup"><div class="scoregroup-head'+headCls+'">'+
+        // 普段は見出しだけ。タップでその点数の曲一覧を開閉する
+        var isOpen=!!scoredOpen[ev.score];
+        h += '<div class="scoregroup'+(isOpen?' open':'')+'" id="scoregroup-'+ev.score+
+          '" data-score="'+ev.score+'">'+
+          '<button type="button" class="scoregroup-head'+headCls+'" id="scoregroup-head-'+ev.score+
+          '" aria-expanded="'+isOpen+'" aria-controls="scoregroup-body-'+ev.score+
+          '" onclick="toggleScoreGroup('+ev.score+')">'+
           '<span class="sg-score">'+ev.score+'点</span>'+
-          '<span class="sg-count">×'+filteredCounts[ev.score]+'</span>'+
-          '<span class="sg-limit">'+limitText+'</span></div>';
+          '<span class="sg-count">×'+filteredCounts[ev.score]+'曲</span>'+
+          '<span class="sg-limit">・'+limitText+'</span>'+
+          '<span class="sg-chevron" aria-hidden="true">›</span></button>'+
+          '<div class="scoregroup-body'+(isOpen?'':' hidden')+'" id="scoregroup-body-'+ev.score+'">';
       }
       var cls=(ev.favorite?"fav ":"")+(ev.score===maxScore?"maxscore":"");
       var editing = editingId===e.id;
@@ -832,12 +842,12 @@ function renderEval(){
         h += '</div>';
       }
     });
-    if(prevScore!==null) h += '</div>';
-    h += '<div class="note scored-note">点数ごとにまとめ、見出しに件数（×n）を表示しています'+
-      (scoredFilter.type!=="all" ? '（絞り込み中は×nが表示件数、「被り」はその点数の全使用回数）' : '')+
+    if(prevScore!==null) h += '</div></div>';
+    h += '<div class="note scored-note">点数ごとにまとめ、見出し（○点 ×n曲）をタップするとその点数の曲が開きます'+
+      (scoredFilter.type!=="all" ? '（絞り込み中は×n曲が表示件数、「被り」はその点数の全使用回数）' : '')+
       (dupLimit()>0 ? '（上限までの残りも表示。あと1回で上限はオレンジ、上限到達は赤）' : '（点数かぶりの制限はありません）')+
-      '。赤字＝お気に入り、太字＝自分の最高点。行をタップするとその場で点数・お気に入り・感想を修正できます。'+
-      '「画像で保存」は、今表示している絞り込み結果をPNG画像にします。</div></div>';
+      '。赤字＝お気に入り、太字＝自分の最高点。曲の行をタップするとその場で点数・お気に入り・感想を修正できます。'+
+      '「画像で保存」は、閉じているグループも含め、今の絞り込み結果全体をPNG画像にします。</div></div>';
   }
 
   // 評価対象
@@ -933,6 +943,7 @@ function toggleEdit(entryId){
     editClosingId=null;
     editingId=entryId; editCommentOpen=false; pendingEditAnim=entryId;
     var ev=myEvalFor(entryId);
+    if(ev) scoredOpen[ev.score]=true; // 修正する曲のグループは開いた状態にする
     editDraft=ev?{score:String(ev.score),comment:ev.comment,favorite:ev.favorite,commentOpen:false}:null;
   }
   render();
@@ -1052,7 +1063,10 @@ function saveEvaluation(entryId, prefix, fromKeyboard){
     setFav(document.getElementById(pfx+"fav-"+entryId), favorite);
     updateCommentMeta(entryId, pfx);
   });
-  if(prefix==="edit-"){ editingId=null; editDraft=null; editClosingId=null; }
+  if(prefix==="edit-"){
+    editingId=null; editDraft=null; editClosingId=null;
+    scoredOpen[score]=true; // 点数を変えた場合も移動先のグループを開いて見えるようにする
+  }
   setCommentOpen(entryId,prefix,false,false); // 直後に再描画するので畳むアニメーションは不要
   save();
   evalStatus="「"+entry.song+"」に"+score+"点を保存しました";
@@ -1169,14 +1183,42 @@ function rerenderScored(focusId){
   }
 }
 function setScoredFilter(type){
+  if(scoredFilter.type!==type) scoredOpen={}; // 絞り込み切替時は閉じた状態に戻す
   scoredFilter.type=type;
   rerenderScored(type==="fav"?"scoredChipFav":"scoredChipAll");
 }
 function setScoredMinFilter(v){
   var n=parseInt(v,10);
   if(!isFinite(n)) return;
+  if(scoredFilter.type!=="min"||scoredFilter.min!==n) scoredOpen={};
   scoredFilter={type:"min",min:n};
   rerenderScored("scoredMinSelect");
+}
+// 点数グループの開閉。再描画せずその場で高さアニメーションするので、
+// 開いている修正パネルの入力途中やスクロール位置が消えない。
+function applyScoreGroupOpen(group, open){
+  group.classList.toggle("open", open);
+  var head=group.querySelector(".scoregroup-head");
+  if(head) head.setAttribute("aria-expanded", open?"true":"false");
+  animatePanel(group.querySelector(".scoregroup-body"), open);
+}
+function toggleScoreGroup(score){
+  var open=!scoredOpen[score];
+  if(open) scoredOpen[score]=true; else delete scoredOpen[score];
+  var group=document.getElementById("scoregroup-"+score);
+  if(group) applyScoreGroupOpen(group, open);
+}
+function setAllScoreGroups(open){
+  if(open){
+    sortedScoredRows().filter(matchesScoredFilter).forEach(function(ev){
+      scoredOpen[ev.score]=true; });
+  }else{
+    scoredOpen={};
+  }
+  document.querySelectorAll(".scoregroup").forEach(function(group){
+    // 既にその状態のグループは動かさない（開閉アニメーション中もそのまま続く）
+    if(group.classList.contains("open")!==open) applyScoreGroupOpen(group, open);
+  });
 }
 function setScoredImageStatus(msg,isErr){
   var el=document.getElementById("scoredImageStatus");
