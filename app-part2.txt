@@ -1,9 +1,4 @@
-h3>';
-    h += '<div class="note">チーム名は team_name 列、曲名は song_title 列の値をそのまま使います（サブタイトルはなし）。</div>';
-    h += '<div class="row"><label for="onboardCsvFile">評価用CSVファイル</label>'+
-      '<input type="file" id="onboardCsvFile" accept=".csv,.txt,text/csv,text/plain" onclick="this.value=\'\'" onchange="onboardLoadFile(this,\'csv\')"></div>';
-    h += '<details><summary>CSVを貼り付けて読み込む（ファイルが開けないとき）</summary>';
-    h += '<textarea class="paste-json" id="onboardCsvPaste" placeholder="TJAnalyzer評価用CSVをここに貼り付け" oninput="onboardCsvPasteVal=this.value">'+esc(onboardCsvPasteVal)+'</textarea>';
+esc(onboardCsvPasteVal)+'</textarea>';
     h += '<div class="row"><button type="button" class="btn small" onclick="onboardLoadPaste(\'csv\')">貼り付けたCSVを読み込む</button></div></details></div>';
 
     h += '<div class="card onboard-card"><h3>配布用JSONの場合</h3>';
@@ -282,6 +277,7 @@ function applyImportedEntries(data){
     state.entries = data.entries;
     state.evaluations = [];
     drafts = {}; commentOpen = {};
+    loadCardOpen = false; // 評価者モードの読み込み枠は畳んだ状態から表示する
     orgStatus = "取り込み完了: " + data.teams + "チーム / " + data.count + "譜面" +
       (state.name ? "" : "。大会名が未入力の場合は「大会設定」で入力してください");
     save(); render();
@@ -377,8 +373,11 @@ function applyCompetitionJSON(d, isEval, onApplied){
            entries:clean.entries,evaluations:incomingEvals};
     drafts={}; commentOpen={}; editingId=null; editDraft=null; editCommentOpen=false;
     scoredOpen={}; // 読み込んだデータは評価済み一覧を閉じた状態から表示する
-    // 評価する譜面は検索枠だけ、フォーム入力用一覧は見出しだけの状態に戻す
+    // 評価する譜面は検索枠だけ、フォーム入力用一覧は見出しだけの状態に戻す。
+    // 読み込み枠も自動で畳んで「あなたについて」がすぐ見えるようにする
+    // （CSV読み込みもここを通る。完了メッセージはトーストで知らせる）
     evalListOpen=false; formListOpen=false; formCommentOpen={}; evalSearchVal="";
+    loadCardOpen=false;
     var msg="読み込み完了: "+(state.name?"「"+state.name+"」":"")+teams().length+"チーム / "+state.entries.length+"譜面 / 評価"+state.evaluations.length+"件";
     var evs=evaluators();
     if(incomingEvals.length && evs.length===1){
@@ -928,7 +927,7 @@ function clearTransientState(full){
   drafts={}; commentOpen={}; formCommentOpen={};
   editingId=null; editDraft=null; editCommentOpen=false; editClosingId=null;
   scoredOpen={}; scoredFilter={type:"all",min:75};
-  evalListOpen=false; formListOpen=false;
+  evalListOpen=false; formListOpen=false; loadCardOpen=false;
   if(full){
     orgSearchVal=""; evalSearchVal="";
     sheetUrlVal=""; pasteVal=""; evalPasteVal=""; orgEvalPasteVal=""; orgOpenPasteVal="";
@@ -1214,7 +1213,22 @@ function renderEval(){
   // 評価者モードは読み込み枠を最初に置き、その次に「あなたについて」。
   // 読み込み枠はTJAnalyzer評価用CSV（配布用／提出）とJSON（配布用／提出）の
   // 両方を扱える形に1つにまとめる（ファイル選択／貼り付けの両経路あり）。
-  h += '<h2 style="text-transform:none">TJAnalyzer評価用CSVとJSONを読み込む</h2><div class="card load-card">';
+  // ただし譜面が読み込み済みのときは大きな枠を畳んで
+  // 「別のCSV/JSONを読み込む」の見出しだけにし、タップで開閉できるようにする
+  // （未読み込みのときは従来通り大きく表示。読み込み完了直後も自動で畳まれる）。
+  var loadOpen = empty || loadCardOpen;
+  if(empty){
+    h += '<h2 style="text-transform:none">TJAnalyzer評価用CSVとJSONを読み込む</h2>'+
+      '<div class="card load-card" id="loadCard">';
+  }else{
+    h += '<div class="scored-heading-row"><h2 class="scored-heading" style="text-transform:none">'+
+      '<button type="button" class="section-toggle" id="loadCardToggle"'+
+      ' aria-expanded="'+loadOpen+'" aria-controls="loadCard" onclick="toggleLoadCard()">'+
+      '<span>別のCSV/JSONを読み込む</span>'+
+      '<span class="st-count">'+teams().length+'チーム / '+state.entries.length+'譜面</span>'+
+      '<span class="sg-chevron" aria-hidden="true">›</span></button></h2></div>';
+    h += '<div class="card load-card'+(loadOpen?'':' hidden')+'" id="loadCard">';
+  }
   h += '<div class="note">主催者から配布された評価用CSV／JSONを読み込むと、大会名・譜面・点数かぶり上限が反映されて評価を始められます。配布用（点数・評価なし）も、点数や評価が入っている提出／途中保存データも読み込め、入っている評価（点数・お気に入り・感想）は引き継がれます。読み込むと現在のデータは置き換わります（現在の評価が消える場合は確認ダイアログが出ます）。評価はこのブラウザに自動保存されます。</div>';
 
   h += '<div class="load-sub first">TJAnalyzer評価用CSV（配布用／提出）</div>';
@@ -1693,6 +1707,15 @@ function saveEvaluation(entryId, prefix, fromKeyboard){
     focusEl.focus({preventScroll:!fromKeyboard});
     if(fromKeyboard && focusEl.select) focusEl.select();
   }
+}
+// 読み込み枠の開閉（譜面が読み込み済みのときだけ見出しボタンが出る）。
+// 再描画せずカードだけ開閉するので、スクロール位置や貼り付け欄の
+// 入力途中の内容は保たれる。
+function toggleLoadCard(){
+  loadCardOpen=!loadCardOpen;
+  var btn=document.getElementById("loadCardToggle");
+  if(btn) btn.setAttribute("aria-expanded", loadCardOpen?"true":"false");
+  animatePanel(document.getElementById("loadCard"), loadCardOpen);
 }
 // フォーム入力用一覧の開閉。再描画せずカードだけ開閉するので、
 // スクロール位置や各行の詳細パネルの開閉状態は保たれる。
