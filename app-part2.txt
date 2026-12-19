@@ -1,5 +1,4 @@
-|""),
-      compName:String(e.compName||""), intention:String(e.intention||""),
+e.intention||""),
       requestComment:!!e.requestComment});
   });
   var outEvals=[];
@@ -590,7 +589,9 @@ function tjResultHTML(){
   return '<div class="row"><span class="note">変換結果: 「'+esc(tjResult.filename)+'」'+
     tjResult.rows+'行（評価者'+tjResult.evaluatorCount+'人 × '+tjResult.entryCount+'譜面）</span>'+
     '<button class="btn small" onclick="downloadTJ()">CSVをダウンロード</button>'+
-    '<button class="btn sub small" onclick="copyTJ()">CSVをコピー（表示）</button></div>';
+    '<button class="btn sub small" onclick="copyTJ()">CSVをコピー（表示）</button></div>'+
+    '<div class="note tj-guide">ダウンロードしたCSVをこのページの『CSVを読み込む』で開いてください。'+
+    '下の「TJAnalyzer（Participant）を開く」から新しいタブで開けます。</div>';
 }
 // 主催者・評価者どちらのモードからでも使えるよう、同じ枠を両方に置く。
 // ファイル選択・貼り付けの変換は、譜面が未読み込みでも使える。
@@ -609,6 +610,8 @@ function tjAnalyzerHTML(which){
   h+='<div class="row"><button class="btn sub small" onclick="convertTJPaste(\''+which+'\')">貼り付けたJSONを変換</button></div></details>';
   h+='<div class="status'+(tjStatus.indexOf("エラー")===0?" err":"")+'" id="tjStatus-'+which+'" aria-live="polite">'+esc(tjStatus)+'</div>';
   h+='<div class="tj-result" id="tjResult-'+which+'">'+tjResultHTML()+'</div>';
+  h+='<div class="row tj-open-row"><a class="btn sub" href="https://tjanalyzer-next.revaty.workers.dev/?mode=participant" target="_blank" rel="noopener noreferrer">TJAnalyzer（Participant）を開く</a>'+
+     '<span class="note">変換したCSVを読み込むページです。新しいタブで開きます。</span></div>';
   h+='</div>';
   return h;
 }
