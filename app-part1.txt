@@ -608,6 +608,10 @@ body.tutorial-open{overflow:hidden}
 /* TJAnalyzer形式に変換: 変換結果（ダウンロード／コピー）の行 */
 .tj-result{margin-top:12px;padding-top:12px;border-top:.5px solid var(--sep)}
 .tj-result:empty{display:none;margin:0;padding:0;border:0}
+.tj-guide{margin-top:8px}
+.tj-open-row{margin-top:12px;padding-top:12px;border-top:.5px solid var(--sep)}
+a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+a.btn:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(0,122,255,.45)}
 </style>
 </head>
 <body>
@@ -1267,4 +1271,5 @@ function sanitizeCompetitionData(entries, evaluations){
     outEntries.push({id:id,
       teamNo:String(e.teamNo==null?"":e.teamNo),
       team:String(e.team||"（チーム未設定）"),
-      song:String(e.song||""), artist:String(e.artist|
+      song:String(e.song||""), artist:String(e.artist||""),
+      compName:String(e.compName||""), intention:String(
