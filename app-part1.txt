@@ -525,12 +525,92 @@ button:focus-visible,summary:focus-visible,.scorerow:focus-visible,.form-row:foc
     column-gap:40px;align-items:start}
   .entry{padding:16px 0}
 }
+
+/* ===== 空状態ガイド / 使い方（チュートリアル） ===== */
+.title-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.title-row h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.help-btn{flex:none;display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:14px;
+  font-weight:600;color:var(--accent);background:var(--field);border:0;border-radius:999px;
+  padding:7px 14px 7px 9px;cursor:pointer;min-height:40px}
+.help-btn .q{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;
+  border-radius:50%;background:var(--accent);color:#fff;font-size:13px;font-weight:800;line-height:1}
+.help-btn:active{opacity:.65}
+@media (hover:hover) and (pointer:fine){.help-btn:hover{background:rgba(0,122,255,.13)}}
+.empty-guide{display:flex;gap:14px;align-items:flex-start}
+.empty-guide .mark{flex:none;width:44px;height:44px;border-radius:50%;
+  background:rgba(0,122,255,.12);color:var(--accent);
+  display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700}
+.empty-guide h3{margin:2px 0 4px;font-size:17px}
+.empty-guide p{margin:0;color:var(--muted);font-size:14px}
+.empty-guide .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+@media (min-width:1024px){
+  header .title-row{grid-area:title}
+  header h1{grid-area:auto}
+}
+/* チュートリアル: ステップ形式モーダル。本文だけスクロールし、操作ボタンは下に固定 */
+.modal-back.tutorial-back{padding:max(14px,env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px))
+  max(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)),env(safe-area-inset-bottom,0px))
+  max(14px,env(safe-area-inset-left,0px))}
+.modal.tutorial{max-width:560px;width:100%;text-align:left;padding:0;overflow:hidden;
+  display:flex;flex-direction:column;max-height:min(90dvh,780px)}
+.tut-head{display:flex;align-items:flex-start;gap:12px;padding:20px 20px 0}
+.tut-head .titles{flex:1;min-width:0}
+.tut-kicker{color:var(--accent);font-size:12px;font-weight:700;letter-spacing:.04em}
+.tut-head h3{margin:2px 0 0;font-size:21px;line-height:1.3}
+.tut-close{flex:none;width:32px;height:32px;border:0;border-radius:50%;background:var(--field);
+  color:var(--muted);font-size:17px;line-height:1;cursor:pointer;padding:0}
+.tut-close:active{opacity:.6}
+.tut-progress{height:4px;background:var(--field);border-radius:999px;margin:16px 20px 0;overflow:hidden}
+.tut-progress i{display:block;height:100%;background:var(--accent);border-radius:999px;
+  transition:width .35s var(--ios)}
+.tut-body{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  padding:16px 20px 20px;font-size:15px}
+.tut-body p{margin:0 0 12px}
+.tut-body p:last-child{margin-bottom:0}
+.tut-steps{list-style:none;counter-reset:tut;margin:0;padding:0}
+.tut-steps li{counter-increment:tut;position:relative;padding:0 0 14px 40px}
+.tut-steps li:last-child{padding-bottom:0}
+.tut-steps li::before{content:counter(tut);position:absolute;left:0;top:0;
+  width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;
+  font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.tut-steps li::after{content:"";position:absolute;left:12.5px;top:30px;bottom:2px;
+  width:1px;background:var(--sep)}
+.tut-steps li:last-child::after{display:none}
+.tut-steps b{display:block;margin-bottom:1px}
+.tut-steps span{color:var(--muted);font-size:14px}
+.tut-callout{background:var(--field);border-radius:14px;padding:13px 15px;margin-top:14px;
+  font-size:14px}
+.tut-callout b{color:var(--text)}
+.tut-callout ul{margin:6px 0 0;padding-left:1.2em;color:var(--muted)}
+.tut-callout li{margin:3px 0}
+.tut-foot{border-top:.5px solid var(--sep);padding:12px 16px
+  calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+.tut-dots{display:flex;justify-content:center;gap:2px;margin-bottom:8px}
+.tut-dot{width:28px;height:28px;border:0;background:transparent;cursor:pointer;padding:0;
+  display:flex;align-items:center;justify-content:center}
+.tut-dot i{width:7px;height:7px;border-radius:50%;background:rgba(120,120,128,.35);
+  transition:background .2s,transform .2s}
+.tut-dot.on i{background:var(--accent);transform:scale(1.35)}
+.tut-nav{display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
+.tut-nav .btn{width:100%}
+body.tutorial-open{overflow:hidden}
+@media (max-width:640px){
+  .tut-head{padding:18px 18px 0}
+  .tut-progress{margin:14px 18px 0}
+  .tut-body{padding:14px 18px 18px}
+  .empty-guide{gap:12px}
+  .empty-guide .mark{width:40px;height:40px;font-size:20px}
+}
+@media (max-width:640px){
+  input.comp-name{flex:1 1 calc(100% - 72px)}
+}
 </style>
 </head>
 <body>
 <header>
   <div class="wrap" style="padding:0">
-    <h1>大会評価集計</h1>
+    <div class="title-row"><h1>大会評価集計</h1>
+      <button type="button" class="help-btn" id="helpBtn" onclick="showTutorial()" aria-label="使い方（チュートリアル）を開く"><span class="q" aria-hidden="true">?</span>使い方</button></div>
     <div class="subtitle" id="compSubtitle"></div>
     <div class="segmented" id="modeSeg" data-mode="org">
       <span class="seg-thumb" aria-hidden="true"></span>
@@ -547,7 +627,8 @@ button:focus-visible,summary:focus-visible,.scorerow:focus-visible,.form-row:foc
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 "use strict";
-var LS_KEY = "taikai-hyouka-v1", LS_ME = "taikai-hyouka-me-v1";
+var LS_KEY = "taikai-hyouka-v1", LS_ME = "taikai-hyouka-me-v1",
+    LS_TUTORIAL = "taikai-hyouka-tutorial-v1";
 var state = null;
 var me = {team:"", name:"", request:false};
 var mode = "org";
@@ -808,6 +889,137 @@ function showConfirm(msg, onOk, opts){
   back.onclick=function(ev){ if(ev.target===this) close(); };
   document.getElementById("modalOk").onclick=function(){ close(onOk); };
 }
+
+// ---- 使い方（チュートリアル） ----
+// 初めて開いたときに1回だけ自動表示し、閉じたら表示済みフラグを保存する。
+// ヘッダーの「使い方」ボタンからはいつでも再表示できる。
+var TUTORIAL_STEPS = [
+  {kicker:"はじめに", title:"まず、譜面を読み込みます",
+   body:'<p>このページは最初、譜面が空の状態で開きます。大会の譜面を読み込むと評価や集計ができるようになります。立場に合わせて、上の切り替えでモードを選んでください。</p>'+
+     '<ol class="tut-steps">'+
+     '<li><b>主催者の方</b><span>「主催者モード」でスプレッドシートURLやCSVを取り込み、評価者へ配る配布用JSONを作ります。集まった評価の集計もここで行います。</span></li>'+
+     '<li><b>評価者の方</b><span>「評価者モード」で主催者から受け取った配布用JSONを読み込み、点数・お気に入り・感想を入力して提出JSONを返します。</span></li>'+
+     '</ol>'+
+     '<div class="tut-callout"><b>データの保存について</b><ul>'+
+     '<li>入力内容はこのブラウザ内に自動保存されます。サーバーには送られません。</li>'+
+     '<li>別の端末へ移すときは、JSONのコピー／貼り付けやファイル出力を使ってください。</li>'+
+     '<li>ブラウザのサイトデータを消すと消えるため、節目ごとにバックアップがおすすめです。</li></ul></div>'},
+  {kicker:"主催者モード", title:"譜面を取り込んで配布する",
+   body:'<ol class="tut-steps">'+
+     '<li><b>譜面を取り込む</b><span>スプレッドシートのURLを貼って「取り込む」を押します。うまくいかない場合はCSV／TSVファイル、または表の貼り付けでも取り込めます。シートは「リンクを知っている全員が閲覧可」の共有設定が必要です。</span></li>'+
+     '<li><b>大会名と点数被り許容数を設定</b><span>「大会設定」で大会名を入力します。同じ点数を何回まで使えるか（初期値は5回、0で制限なし）もここで決めます。</span></li>'+
+     '<li><b>感想希望をONにする</b><span>譜面一覧で、感想がほしい譜面の「感想希望」トグルをONにします（取り込み直後は全譜面OFFです）。</span></li>'+
+     '<li><b>配布用JSONを渡す</b><span>「配布と回収」から配布用ファイルを出力するか、「配布用JSONをコピー」して評価者に渡してください。評価者はこのページを開き、そのJSONを読み込むと評価を始められます。</span></li>'+
+     '</ol>'},
+  {kicker:"評価者モード", title:"譜面を読み込んで評価する",
+   body:'<ol class="tut-steps">'+
+     '<li><b>配布用JSONを読み込む</b><span>主催者から受け取った配布用JSONをファイルで開くか、「JSONを貼り付けて読み込む」に貼ってください。提出JSONを読み込むと、入力済みの評価も引き継がれます。</span></li>'+
+     '<li><b>自分のチームと評価者名を設定</b><span>「あなたについて」で選んでください。自分のチームの譜面は評価対象から自動で外れます。</span></li>'+
+     '<li><b>点数・お気に入り・感想を入力</b><span>各譜面に点数を入れ、気に入ったら♥、必要なら感想を開いて書いて「保存」を押します。曲名・チーム名などで検索もできます。</span></li>'+
+     '<li><b>見直す</b><span>「評価済み一覧」は点数ごとに閉じて表示され、見出しをタップすると開きます。行をタップすればその場で修正でき、お気に入りや点数で絞り込んで画像保存もできます。</span></li>'+
+     '</ol>'},
+  {kicker:"点数のルール", title:"点数の目安と制限",
+   body:'<p>点数は0〜100点で入力します。付け方の目安は次のとおりです。</p>'+
+     '<div class="tut-callout"><b>点数の目安</b><ul>'+
+     '<li>良譜面は70点くらい。</li>'+
+     '<li>全体の平均は65〜80点、自分の平均は70〜75点くらいが目安です。</li>'+
+     '<li>最高点は80〜89点、最低点は50〜60点くらいに収まるとバランスが取りやすくなります。</li></ul></div>'+
+     '<div class="tut-callout"><b>制限と必須条件</b><ul>'+
+     '<li>同じ点数が使える回数には上限があります（大会設定の「点数被り許容数」、初期値は5回。0の大会では制限なし）。入力欄の下に「○点は現在n回使用中」と表示され、上限に達すると保存できません。</li>'+
+     '<li>50点未満を付ける場合は、感想200文字以上が必須です。</li>'+
+     '<li>感想希望がONの譜面は、「自分の感想希望」もONにしていると感想が必須になります。</li></ul></div>'},
+  {kicker:"提出と集計", title:"提出JSONを返して集計する",
+   body:'<ol class="tut-steps">'+
+     '<li><b>評価者が提出する</b><span>評価が終わったら「提出用ファイルを出力」するか「提出JSONをコピー」して、主催者に送ってください。フォームへ手入力する場合は「フォーム入力用一覧」のTSVコピーが便利です。</span></li>'+
+     '<li><b>主催者が取り込む</b><span>「配布と回収」で提出ファイルをまとめて取り込むか、提出JSONを貼り付けます。自己チームへの評価は自動でスキップされ、同じ評価者の再提出は上書きされます。</span></li>'+
+     '<li><b>集計を見る</b><span>順位は最低点除外平均順に表示され、チーム別集計や集計・感想一覧のCSV出力もできます。</span></li>'+
+     '<li><b>やり直したいとき</b><span>評価者は「自分の評価をリセット」、主催者は「空の状態に戻す」で消せます。保存データを全部消して、チュートリアル表示も含め初めて開いたときの状態に戻す「オールリセット」もあります。どちらも確認ダイアログが出て、元に戻せないため、先にJSONで控えてください。</span></li>'+
+     '</ol>'+
+     '<p style="margin-top:14px">この説明は、画面上部の「使い方」ボタンからいつでも見直せます。</p>'}
+];
+function maybeShowTutorial(){
+  var seen=null;
+  try{ seen=localStorage.getItem(LS_TUTORIAL); }catch(e){}
+  if(seen!=="1") showTutorial();
+}
+function showTutorial(){
+  var root=document.getElementById("modalRoot");
+  var step=0, closing=false;
+  var lastFocused=document.activeElement;
+  root.innerHTML='<div class="modal-back tutorial-back"><div class="modal tutorial" role="dialog" aria-modal="true" aria-labelledby="tutTitle">'+
+    '<div class="tut-head"><div class="titles"><div class="tut-kicker" id="tutKicker"></div>'+
+    '<h3 id="tutTitle"></h3></div>'+
+    '<button type="button" class="tut-close" id="tutClose" aria-label="使い方を閉じる">×</button></div>'+
+    '<div class="tut-progress" aria-hidden="true"><i id="tutBar"></i></div>'+
+    '<div class="tut-body" id="tutBody"></div>'+
+    '<div class="tut-foot"><div class="tut-dots" id="tutDots"></div>'+
+    '<div class="tut-nav"><button type="button" class="btn sub" id="tutBack">戻る</button>'+
+    '<button type="button" class="btn" id="tutNext">次へ</button></div></div>'+
+    '</div></div>';
+  document.body.classList.add("tutorial-open");
+  var back=root.querySelector(".modal-back");
+  var dots=document.getElementById("tutDots");
+  TUTORIAL_STEPS.forEach(function(s,i){
+    var d=document.createElement("button");
+    d.type="button"; d.className="tut-dot";
+    d.setAttribute("aria-label",(i+1)+"ページ目「"+s.title+"」へ");
+    d.innerHTML="<i></i>";
+    d.onclick=function(){ step=i; renderStep(); };
+    dots.appendChild(d);
+  });
+  function renderStep(){
+    var s=TUTORIAL_STEPS[step];
+    document.getElementById("tutKicker").textContent=
+      "使い方　"+(step+1)+" / "+TUTORIAL_STEPS.length+"　・　"+s.kicker;
+    document.getElementById("tutTitle").textContent=s.title;
+    var body=document.getElementById("tutBody");
+    body.innerHTML=s.body;
+    body.scrollTop=0;
+    document.getElementById("tutBar").style.width=
+      ((step+1)/TUTORIAL_STEPS.length*100)+"%";
+    Array.prototype.forEach.call(dots.children,function(d,i){
+      d.classList.toggle("on", i===step);
+      if(i===step) d.setAttribute("aria-current","step");
+      else d.removeAttribute("aria-current");
+    });
+    var backBtn=document.getElementById("tutBack");
+    backBtn.textContent = step===0 ? "閉じる" : "戻る";
+    document.getElementById("tutNext").textContent =
+      step===TUTORIAL_STEPS.length-1 ? "はじめる" : "次へ";
+  }
+  function onKey(ev){
+    if(ev.key==="Escape") close();
+    else if(ev.key==="ArrowRight" && step<TUTORIAL_STEPS.length-1){ step++; renderStep(); }
+    else if(ev.key==="ArrowLeft" && step>0){ step--; renderStep(); }
+  }
+  document.addEventListener("keydown", onKey);
+  function close(){
+    if(closing) return;
+    closing=true;
+    try{ localStorage.setItem(LS_TUTORIAL,"1"); }catch(e){}
+    document.removeEventListener("keydown", onKey);
+    document.body.classList.remove("tutorial-open");
+    function done(){
+      root.innerHTML="";
+      if(lastFocused && lastFocused.focus) lastFocused.focus();
+    }
+    if(reducedMotion()){ done(); return; }
+    back.classList.add("closing");
+    setTimeout(done, 180);
+  }
+  document.getElementById("tutClose").onclick=close;
+  document.getElementById("tutBack").onclick=function(){
+    if(step===0) close(); else { step--; renderStep(); }
+  };
+  document.getElementById("tutNext").onclick=function(){
+    if(step>=TUTORIAL_STEPS.length-1) close();
+    else { step++; renderStep(); }
+  };
+  back.onclick=function(ev){ if(ev.target===this) close(); };
+  renderStep();
+  document.getElementById("tutNext").focus();
+}
+
 function labelTables(root){
   if(!root) return;
   root.querySelectorAll("table").forEach(function(tbl){
@@ -833,14 +1045,14 @@ function entryMatchesSearch(e, keywords){
   var hay = normalizeSearch([e.song,e.team,e.compName,e.artist].join("\n"));
   return keywords.every(function(k){ return hay.indexOf(k)>=0; });
 }
-function searchBoxHTML(id, value, handler, which){
+function searchBoxHTML(id, value, handler, which, disabled){
   return '<div class="searchbox">'+
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>'+
-    '<input type="text" id="'+id+'" value="'+esc(value)+'" placeholder="曲名・チーム名・大会名義・作曲者名で検索" aria-label="曲検索" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" oninput="'+handler+'(this.value)" onkeydown="if(event.key===\'Escape\'&&this.value){event.preventDefault();clearSearch(\''+which+'\')}">'+
+    '<input type="text" id="'+id+'" value="'+esc(value)+'" placeholder="'+(disabled?"譜面を読み込むと検索できます":"曲名・チーム名・大会名義・作曲者名で検索")+'" aria-label="曲検索" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"'+(disabled?" disabled":"")+' oninput="'+handler+'(this.value)" onkeydown="if(event.key===\'Escape\'&&this.value){event.preventDefault();clearSearch(\''+which+'\')}">'+
     '<button type="button" class="search-clear hidden" id="'+id+'Clear" aria-label="検索をクリア" onclick="clearSearch(\''+which+'\')">×</button></div>';
 }
-function searchRowHTML(id, value, handler, which, countId, total){
-  return '<div class="search-row">'+searchBoxHTML(id,value,handler,which)+
+function searchRowHTML(id, value, handler, which, countId, total, disabled){
+  return '<div class="search-row">'+searchBoxHTML(id,value,handler,which,disabled)+
     '<span class="note search-count" id="'+countId+'" aria-live="polite">全'+total+'件</span></div>'+
     '<div class="note search-hint">スペース区切りで複数のキーワードを組み合わせられます（すべて含む譜面が直接一致）。曲名などで一致したチームの他の提出曲も「同じチーム」として一緒に表示されます</div>';
 }
@@ -950,70 +1162,13 @@ function ranked(){
   return arr;
 }
 
-
-var INITIAL_TSV = "1\t三国同盟\tふたりぼっち音楽隊\t猫舘こたつ feat.初音ミク\t伊藤 太利亜(いとう ふとりあ)\n1\t三国同盟\tYour Left My Right\tOfficialAz3 feat.Hodong\t独田 逸茂(ひとりだ いつも)\n1\t三国同盟\tBEASTMODE\tnum feat.歌愛ユキ\t日替乱智 本井孝郎(ひがわりらんち ほいこうろう)\n2\tアルティメット・ヒトリボッチ\tULTRA C\tGiga & TeddyLoid feat.鏡音リン・鏡音レン\tバンバンtja作成太郎\n3\t三 大 小 僧\tスマイル\t大漠波新 feat.初音ミク・重音テト\tねぼすけ小僧\n3\t三 大 小 僧\tat\t黒魔 feat. 鏡音リン\tいたずら小僧\n3\t三 大 小 僧\tThe plan of hyper-jacking fading memories□\t浮遊霊 feat.初音ミク, カゼヒキ, 重音テト, 花奏, セレスト\tじゃがいも小僧\n4\t月面倉庫\tノーウェアエレベータ\tかめりあ feat.初音ミク\t冷やし中華の季節\n5\tダニングクルーガー効果の曲線\t好きな隙間\tABM feat. 音街ウナ\t馬鹿の山\n5\tダニングクルーガー効果の曲線\tJADE\tnatsu feat. 初音ミク\t絶望の谷\n5\tダニングクルーガー効果の曲線\tEarth Sci.\tParang feat.初音ミク\t啓蒙の坂\n6\t繰り返すこと\tぐちゃぐちゃ冥王星\trotten D feat.ナースロボ＿タイプT\tぐちゃぐちゃ\n6\t繰り返すこと\tシンギュラリラリ\tさたぱんP\tラリラリ\n7\tシゴロ\trollback/Q\tariiol feat.ナースロボ＿タイプT\t6でなし\n7\tシゴロ\tjigoku\tイルマ feat.初音ミク\t4ね\n7\tシゴロ\tハイパーインフレーション・マーセナリースクラッパー\tasanuko feat.音街ウナ\t5み\n8\tチーム親友\tドラゴンブレイン\tChenomio feat.重音テト\tブレイン欠席\n8\tチーム親友\t電脳症\tニルアドミラリ feat. 初音ミク\t電脳出席\n9\tファイブボンバー\t月に埋葬されている\tいさな! feat.初音ミク\t闘争鯖の譜面 5つ答えよ\n10\tTeam お姉さん\tはか\tWa!ter×Kakuly feat.初音ミク, 音街ウナ, 歌愛ユキ, flower, IA, 裏命, 可不, 星界\t激エロお姉さん\n10\tTeam お姉さん\t時ノ旅ビト\tDJ Raisei & RYOQUCHA(feat.重音テト)\t超絶お金持ちのSMプレイ好きお姉さま\n10\tTeam お姉さん\tHOWYOULEFTME\tKokomochi feat. 重音テト\tレズビアンのおじいさん\n11\t文字ブレード最強文字3選\t零色少女\t彩色 feat. 初音ミク\t伎(行書体)\n11\t文字ブレード最強文字3選\tにゅー！支配者のキャロル🌸🗡️🐙\t藤原ハガネ feat.里石ユカ\t}(明朝体)\n11\t文字ブレード最強文字3選\tGen-χ\t∀S∀ feat.重音テト\tfont-size: -50000px;\n12\t令和ロマン\tDeath Philosophy\tMonarX & roər feat.初音ミク\t梅井ケムリ\n12\t令和ロマン\tデロデロデロデ\tcosMo＠暴走P feat.初音ミク\t竹井ケムリ\n12\t令和ロマン\tまだ、幽霊\t瀬名 水紀 ・ ついなちゃん\t松井ケムリ\n13\tチーム花見\tいつまでたってもテイカー (feat. 重音テト)\tmachisha\t上野公園\n14\t身体は逃走を求める\tGate of Future\tV/R Converters\t遅延\n14\t身体は逃走を求める\t_____________オ\tマキシウキョウ feat. 重音テト\t失格\n14\t身体は逃走を求める\tCollapsar\tN_dog feat.初音ミク\t失踪\n15\t全 チ ー ム 潰 す\t夏の幽霊\tハコマッチ!!!! feat.GUMI\t未練たらたらの幽霊\n15\t全 チ ー ム 潰 す\tパレット\tszri feat. 亜音サイコ\t死ねにちは\n15\t全 チ ー ム 潰 す\tGemI'n'I\tnogi feat.鏡音リン・レン\tGemini\n16\t神楽坂\tStep Together\t西島尊大\t西川口\n17\tSHOWS\t幻肢\t湯煎白雪 feat.小春六花\t消臭\n17\tSHOWS\tギャル de NIGHT ～愛のトマティーナ～\tlapix・TAK・MARON feat.初音ミク\tショウ君\n18\tBaug/F\tキミになっていく！\tOSTER project feat.小春六花 & 花隈千冬\tFm7(♭5,9)omit3\n19\t( ´_ゝ｀)ﾌｰﾝ\tローテック・ライフ\tいなが(処理落ちP) feat.初音ミク\tうおw\n20\t超・自由律俳句\tlens\tKAIRUI + Airuei feat.初音ミク\tデカいカニ デカカニ ⁉️\n20\t超・自由律俳句\t三角標\tJuka_Box feat. 可不\t🔍東京の山 どこ教えて by姉\n20\t超・自由律俳句\tロストフロスト\t一筆かもめ feat.音街ウナ\tかなり えずき\n21\tおっとっとの形\tACCELERATION OF HEART-BEAT\tTanchiky feat.小春六花\tゲンシグラードン\n21\tおっとっとの形\t足んないわ\tRuliea feat.重音テトSV , ゲキヤク\t超新星ペテルギウス・ファイナルキャノン\n21\tおっとっとの形\t彼岸の一室、赤い少女と花園\tかふぃ feat.可不 ナースロボ＿タイプT\t悪魔龍 ダークマスターズ\n22\t誰の台詞？\tご主人様、ロックのお時間にございます\tNeru feat.鏡音リン、鏡音レン\tジョジョの奇妙な冒険\n22\t誰の台詞？\tユーエフオーにさらわれたい\tタケノコ少年 feat.初音ミク\t学園アイドルマスター\n22\t誰の台詞？\t割れワレ\t眠田峯 feat. 重音テト\tケントゥリア\n23\tリネア・クイグリー\tタナトス\t廻転楕円体 feat.初音ミク\t栗原子公\n23\tリネア・クイグリー\t只の二乗\t星尘Infinity\ttripleS\n23\tリネア・クイグリー\t祝言\t暁 ゲン feat.花響琴\tエグルトン\n24\tBACKROOMS\tミクるミク未来\tテオドール\tsmiler\n25\t転生したら鍛冶屋でした ～追放されたけどtjaで最強の剣を作って配ってバズりまくり～\t縒紗夜綺\t井荷麻奈実\tおすそわ剣、ドーソ\n25\t転生したら鍛冶屋でした ～追放されたけどtjaで最強の剣を作って配ってバズりまくり～\tミ゛ッ。し゜ンぐ▶ナ゛ン゛バー???▼?\tさたぱんP feat.初音ミク\tドパ剣、Swort動画\n26\tMechartnic\tMechanical White\t心象\t機械仕掛けの創作譜面ジャー\n27\tこの列ぼっちに厳しいよ地帯\tExit to\tSingh feat.足立レイ\tアナ雪って響きエッチだよねおじさん\n28\tこんにちは\t羽化未遂\t志乃々芽らいか feat.知声\t今日はいい天気ですね。\n28\tこんにちは\tTexture.\tMerina.\tお仕事は何されてますか。\n28\tこんにちは\tカエルのおどり\tきくお\t昨日の休日は何をされてましたか。";
+ 
+// 初期状態は空。譜面は主催者のスプレッドシートURL／CSV取り込み、
+// または配布用・提出JSONの読み込みで初めて入る（特定大会の譜面は埋め込まない）。
 function initialCompetition(){
-  var entries=[];
-  INITIAL_TSV.split("\n").forEach(function(line){
-    var f=line.split("\t");
-    if(f.length<5) return;
-    entries.push({id:"e"+String(entries.length+1).padStart(3,"0"),teamNo:f[0],team:f[1],
-      song:f[2],artist:f[3],compName:f[4],intention:"",requestComment:false});
-  });
-  return {name:"ボーカロイド限定大会3",duplicateLimit:5,entries:entries,evaluations:[]};
+  return {name:"",duplicateLimit:5,entries:[],evaluations:[]};
 }
-function truthy(s){
-  s=String(s||"").trim().toLowerCase();
-  return ["○","◯","有","あり","希望","true","1","yes","y","✓","✔","〇","on"].indexOf(s)>=0;
-}
-function parseCSVRows(text, delim){
-  var rows=[], row=[], cell="", inQ=false;
-  for(var i=0;i<text.length;i++){
-    var c=text[i];
-    if(inQ){
-      if(c==='"'){ if(text[i+1]==='"'){ cell+='"'; i++; } else inQ=false; }
-      else cell+=c;
-    }else if(c==='"' && cell===""){ inQ=true; }
-    else if(c===delim){ row.push(cell); cell=""; }
-    else if(c==="\n"){ row.push(cell); rows.push(row); row=[]; cell=""; }
-    else if(c!=="\r"){ cell+=c; }
-  }
-  if(cell!==""||row.length){ row.push(cell); rows.push(row); }
-  return rows;
-}
-function parseSheet(text){
-  text=String(text||"").replace(/^\ufeff/,"");
-  if(!text.trim()) throw new Error("データが空です");
-  var delim=",";
-  text.split("\n").slice(0,10).forEach(function(line){ if(line.indexOf("\t")>=0) delim="\t"; });
-  var rows=parseCSVRows(text, delim);
-  var headerIdx=-1, col={};
-  for(var i=0;i<rows.length;i++){
-    var m={};
-    rows[i].forEach(function(cell,j){
-      var h=String(cell).trim();
-      if(["No.","No","番号","チームNo","チームNo."].indexOf(h)>=0 || /No\.$/.test(h)) m.teamNo=j;
-      else if(h==="チーム名"||h==="チーム") m.team=j;
-      else if(["曲名","TITLE","タイトル","曲"].indexOf(h)>=0) m.song=j;
-      else if(["作曲者名","作曲者","アーティスト名","アーティスト","SUBTITLE"].indexOf(h)>=0) m.artist=j;
-      else if(h==="大会名義") m.compName=j;
-      else if(h==="本名義") m.realName=j;
-      else if(h==="意気込み") m.intention=j;
-      else if(h==="感想希望") m.request=j;
-    });
-    if(m.song!=null){ headerIdx=i; col=m; break; }
-  }
-  var start=0;
-  if(headerIdx>=0) start=headerIdx+1;
-  else col={teamNo:0,team:1,song:3,artist:4,compName:5,intention:6};
-  function get(row,key){ var j=col[key]; return (j==null||j>=row.length)?"":String(row[j]).trim(); }
-  var entries=[], lastNo="", lastTeam="";
-  rows.slice(start).forEach(function(row){
-    var song=get(row,"song");
-    if(!song) return;
-    var no=get(row,"teamNo"); if(no) lastNo=no;
-    var team=get(row,"team")||get(row,"realName");
-    if(team) lastTeam=team; else team=lastTeam;
-    if(!team) team="（チーム未設定）";
-    entries.push({id:"e"+String(entries.length+1).padStart(3,"0"),teamNo:lastNo,team:team,
-      song:song,artist:get(row,"art
+function isEmpty(){ return !state || !state.entries.length; }
+function emptyGuideHTML(which){
+  var other = which==="org"
+    ? '<butt
