@@ -1,4 +1,640 @@
-esc(onboardCsvPasteVal)+'</textarea>';
+
+  }
+  var wasHidden=el.classList.contains("hidden");
+  var cs=getComputedStyle(el);
+  var startH=(fromZero||wasHidden)?0:el.offsetHeight;
+  var startOpacity=(fromZero||wasHidden)?0:(parseFloat(cs.opacity)||0);
+  var startPadT=(fromZero||wasHidden)?0:(parseFloat(cs.paddingTop)||0);
+  var startPadB=(fromZero||wasHidden)?0:(parseFloat(cs.paddingBottom)||0);
+  var startMarT=(fromZero||wasHidden)?0:(parseFloat(cs.marginTop)||0);
+  var startMarB=(fromZero||wasHidden)?0:(parseFloat(cs.marginBottom)||0);
+  // 自然な高さ・余白を測る（表示は変えない）
+  el.classList.remove("hidden");
+  clearInline();
+  el.style.visibility="hidden";
+  var nat=getComputedStyle(el);
+  var endH=open?el.offsetHeight:0;
+  var endPadT=open?(parseFloat(nat.paddingTop)||0):0;
+  var endPadB=open?(parseFloat(nat.paddingBottom)||0):0;
+  var endMarT=open?(parseFloat(nat.marginTop)||0):0;
+  var endMarB=open?(parseFloat(nat.marginBottom)||0):0;
+  el.style.visibility="";
+  // 開始状態を確定させてから transition を有効化し、終了状態へ
+  el.style.height=startH+"px"; el.style.opacity=startOpacity;
+  el.style.paddingTop=startPadT+"px"; el.style.paddingBottom=startPadB+"px";
+  el.style.marginTop=startMarT+"px"; el.style.marginBottom=startMarB+"px";
+  void el.offsetHeight;
+  el.classList.add("animating");
+  el.style.height=endH+"px"; el.style.opacity=open?"1":"0";
+  el.style.paddingTop=endPadT+"px"; el.style.paddingBottom=endPadB+"px";
+  el.style.marginTop=endMarT+"px"; el.style.marginBottom=endMarB+"px";
+  el._animTimer=setTimeout(function(){
+    el._animTimer=null;
+    el.classList.remove("animating");
+    clearInline();
+    if(!open) el.classList.add("hidden");
+    if(done && el.isConnected) done();
+  }, 400);
+}
+
+// opts: {okLabel:"リセットする", danger:true} で実行ボタンの文言と色を変えられる
+function showConfirm(msg, onOk, opts){
+  opts=opts||{};
+  var root=document.getElementById("modalRoot");
+  root.innerHTML='<div class="modal-back"><div class="modal" role="alertdialog" aria-modal="true"><p></p>'+
+    '<div class="acts"><button class="btn sub" id="modalCancel">キャンセル</button>'+
+    '<button class="btn'+(opts.danger?" danger-solid":"")+'" id="modalOk"></button></div></div></div>';
+  document.getElementById("modalOk").textContent=opts.okLabel||"実行する";
+  var p=root.querySelector("p");
+  p.textContent=msg;
+  if(opts.danger){ p.style.textAlign="left"; p.style.fontSize="14px"; }
+  var back=root.querySelector(".modal-back"), closing=false;
+  function onKey(ev){ if(ev.key==="Escape") close(); }
+  document.addEventListener("keydown", onKey);
+  function close(cb){
+    if(closing) return;
+    closing=true;
+    document.removeEventListener("keydown", onKey);
+    if(reducedMotion()){ root.innerHTML=""; if(cb) cb(); return; }
+    back.classList.add("closing");
+    setTimeout(function(){ root.innerHTML=""; if(cb) cb(); }, 180);
+  }
+  document.getElementById("modalCancel").onclick=function(){ close(); };
+  back.onclick=function(ev){ if(ev.target===this) close(); };
+  document.getElementById("modalOk").onclick=function(){ close(onOk); };
+}
+
+// ---- 使い方（チュートリアル） ----
+// 初めて開いたときに1回だけ自動表示し、閉じたら表示済みフラグを保存する。
+// ヘッダーの「使い方」ボタンからはいつでも再表示できる。
+var TUTORIAL_STEPS = [
+  {kicker:"はじめに", title:"まず、譜面を読み込みます",
+   body:'<p>このページを初めて開くと、まず「評価者モード」か「主催者モード」かを選ぶ画面が出ます。評価者を選ぶと、配布された評価用CSVを読み込むステップへ進みます（配布用JSONも選べ、「あとで読み込む」で飛ばすこともできます）。選んだモードは保存されて次回もそのモードで開き、後から画面上部の切り替えでいつでも変更できます。</p>'+
+     '<ol class="tut-steps">'+
+     '<li><b>主催者の方</b><span>「主催者モード」でスプレッドシートURLやCSVを取り込み、評価者へ配る配布用JSONを作ります。集まった評価の集計もここで行います。</span></li>'+
+     '<li><b>評価者の方</b><span>「評価者モード」で主催者から受け取った配布用JSONやTJAnalyzer評価用CSVを読み込み、点数・お気に入り・感想を入力して提出JSONを返します。</span></li>'+
+     '</ol>'+
+     '<div class="tut-callout"><b>データの保存について</b><ul>'+
+     '<li>入力内容はこのブラウザ内に自動保存されます。サーバーには送られません。</li>'+
+     '<li>別の端末へ移すときは、JSONのコピー／貼り付けやファイル出力を使ってください。</li>'+
+     '<li>ブラウザのサイトデータを消すと消えるため、節目ごとにバックアップがおすすめです。</li></ul></div>'},
+  {kicker:"主催者モード", title:"譜面を取り込んで配布する",
+   body:'<ol class="tut-steps">'+
+     '<li><b>譜面を取り込む</b><span>スプレッドシートのURLを貼って「取り込む」を押します。うまくいかない場合はCSV／TSVファイル、または表の貼り付けでも取り込めます。シートは「リンクを知っている全員が閲覧可」の共有設定が必要です。</span></li>'+
+     '<li><b>大会名と点数被り許容数を設定</b><span>「大会設定」で大会名を入力します。同じ点数を何回まで使えるか（初期値は5回、0で制限なし）もここで決めます。</span></li>'+
+     '<li><b>感想希望をONにする</b><span>譜面一覧で、感想がほしい譜面の「感想希望」トグルをONにします（取り込み直後は全譜面OFFです）。</span></li>'+
+     '<li><b>配布用JSONを渡す</b><span>「配布と回収」から配布用ファイルを出力するか、「配布用JSONをコピー」して評価者に渡してください。評価者はこのページを開き、そのJSONを読み込むと評価を始められます。</span></li>'+
+     '</ol>'},
+  {kicker:"評価者モード", title:"譜面を読み込んで評価する",
+   body:'<ol class="tut-steps">'+
+     '<li><b>配布用JSON／評価用CSVを読み込む</b><span>主催者から受け取った配布用JSONをファイルで開くか、「JSONを貼り付けて読み込む」に貼ってください。配布されたTJAnalyzer評価用CSVと配布用JSONは、評価者画面先頭の「TJAnalyzer評価用CSVとJSONを読み込む」枠で読み込めます。提出JSONや点数入りの評価用CSVを読み込むと、入力済みの評価も引き継がれます。</span></li>'+
+     '<li><b>自分のチームと評価者名を設定</b><span>「あなたについて」で選んでください。自分のチームの譜面は評価対象から自動で外れます。</span></li>'+
+     '<li><b>点数・お気に入り・感想を入力</b><span>「評価する譜面」は基本、検索枠だけが表示されます。曲名・チーム名などで検索すると該当譜面（同じチームの他の曲も一緒）が出るので、点数を入れ、気に入ったら♥、必要なら感想を開いて書いて「保存」を押してください。「すべて表示」を押すと全譜面を開けます。</span></li>'+
+     '<li><b>見直す</b><span>「評価済み一覧」は点数ごとに閉じて表示され、見出しをタップすると開きます。行をタップすればその場で修正でき、お気に入りや点数で絞り込んで画像保存もできます。</span></li>'+
+     '</ol>'},
+  {kicker:"点数のルール", title:"点数の目安と制限",
+   body:'<p>点数は0〜100点で入力します。付け方の目安は次のとおりです。</p>'+
+     '<div class="tut-callout"><b>点数の目安</b><ul>'+
+     '<li>良譜面は70点くらい。</li>'+
+     '<li>全体の平均は65〜80点、自分の平均は70〜75点くらいが目安です。</li>'+
+     '<li>最高点は80〜89点、最低点は50〜60点くらいに収まるとバランスが取りやすくなります。</li></ul></div>'+
+     '<div class="tut-callout"><b>制限と必須条件</b><ul>'+
+     '<li>同じ点数が使える回数には上限があります（大会設定の「点数被り許容数」、初期値は5回。0の大会では制限なし）。入力欄の下に「○点は現在n回使用中」と表示され、上限に達すると保存できません。</li>'+
+     '<li>50点未満を付ける場合は、感想200文字以上が必須です。</li>'+
+     '<li>感想希望がONの譜面は、「自分の感想希望」もONにしていると感想が必須になります。</li></ul></div>'},
+  {kicker:"提出と集計", title:"提出JSONを返して集計する",
+   body:'<ol class="tut-steps">'+
+     '<li><b>評価者が提出する</b><span>評価が終わったら「提出用ファイルを出力」するか「提出JSONをコピー」して、主催者に送ってください。フォームへ手入力する場合は、見出しをタップして開く「フォーム入力用一覧」のTSVコピーが便利です。</span></li>'+
+     '<li><b>主催者が取り込む</b><span>「配布と回収」で提出ファイルをまとめて取り込むか、提出JSONを貼り付けます。自己チームへの評価は自動でスキップされ、同じ評価者の再提出は上書きされます。</span></li>'+
+     '<li><b>集計を見る</b><span>順位は最低点除外平均順に表示され、チーム別集計や集計・感想一覧のCSV出力もできます。</span></li>'+
+     '<li><b>TJAnalyzer形式に変換</b><span>主催者・評価者どちらのモードにもある「TJAnalyzer形式に変換」の枠で、現在のデータや、JSONファイル・貼り付けたJSONをTJAnalyzer形式のCSVに変換してダウンロード／コピーできます。変換CSVの本名義（evaluator_name）は、評価者モード「あなたについて」の本名義欄か枠内の入力欄で指定でき（両者は連動します）、初期値は空欄です（空欄ならJSONの評価者名をそのまま使います。入力値は保存されます）。変換しても現在のデータは変わりません。</span></li>'+
+     '<li><b>やり直したいとき</b><span>評価者は「自分の評価をリセット」、主催者は「空の状態に戻す」で消せます。保存データを全部消して、モード選択画面から始まる初めて開いたときの状態に戻す「オールリセット」もあります。どちらも確認ダイアログが出て、元に戻せないため、先にJSONで控えてください。</span></li>'+
+     '</ol>'+
+     '<p style="margin-top:14px">この説明は、画面上部の「使い方」ボタンからいつでも見直せます。</p>'}
+];
+function maybeShowTutorial(){
+  var seen=null;
+  try{ seen=localStorage.getItem(LS_TUTORIAL); }catch(e){}
+  if(seen!=="1") showTutorial();
+}
+function showTutorial(){
+  var root=document.getElementById("modalRoot");
+  var step=0, closing=false;
+  var lastFocused=document.activeElement;
+  root.innerHTML='<div class="modal-back tutorial-back"><div class="modal tutorial" role="dialog" aria-modal="true" aria-labelledby="tutTitle">'+
+    '<div class="tut-head"><div class="titles"><div class="tut-kicker" id="tutKicker"></div>'+
+    '<h3 id="tutTitle"></h3></div>'+
+    '<button type="button" class="tut-close" id="tutClose" aria-label="使い方を閉じる">×</button></div>'+
+    '<div class="tut-progress" aria-hidden="true"><i id="tutBar"></i></div>'+
+    '<div class="tut-body" id="tutBody"></div>'+
+    '<div class="tut-foot"><div class="tut-dots" id="tutDots"></div>'+
+    '<div class="tut-nav"><button type="button" class="btn sub" id="tutBack">戻る</button>'+
+    '<button type="button" class="btn" id="tutNext">次へ</button></div></div>'+
+    '</div></div>';
+  document.body.classList.add("tutorial-open");
+  var back=root.querySelector(".modal-back");
+  var dots=document.getElementById("tutDots");
+  TUTORIAL_STEPS.forEach(function(s,i){
+    var d=document.createElement("button");
+    d.type="button"; d.className="tut-dot";
+    d.setAttribute("aria-label",(i+1)+"ページ目「"+s.title+"」へ");
+    d.innerHTML="<i></i>";
+    d.onclick=function(){ step=i; renderStep(); };
+    dots.appendChild(d);
+  });
+  function renderStep(){
+    var s=TUTORIAL_STEPS[step];
+    document.getElementById("tutKicker").textContent=
+      "使い方　"+(step+1)+" / "+TUTORIAL_STEPS.length+"　・　"+s.kicker;
+    document.getElementById("tutTitle").textContent=s.title;
+    var body=document.getElementById("tutBody");
+    body.innerHTML=s.body;
+    body.scrollTop=0;
+    document.getElementById("tutBar").style.width=
+      ((step+1)/TUTORIAL_STEPS.length*100)+"%";
+    Array.prototype.forEach.call(dots.children,function(d,i){
+      d.classList.toggle("on", i===step);
+      if(i===step) d.setAttribute("aria-current","step");
+      else d.removeAttribute("aria-current");
+    });
+    var backBtn=document.getElementById("tutBack");
+    backBtn.textContent = step===0 ? "閉じる" : "戻る";
+    document.getElementById("tutNext").textContent =
+      step===TUTORIAL_STEPS.length-1 ? "はじめる" : "次へ";
+  }
+  function onKey(ev){
+    if(ev.key==="Escape") close();
+    else if(ev.key==="ArrowRight" && step<TUTORIAL_STEPS.length-1){ step++; renderStep(); }
+    else if(ev.key==="ArrowLeft" && step>0){ step--; renderStep(); }
+  }
+  document.addEventListener("keydown", onKey);
+  function close(){
+    if(closing) return;
+    closing=true;
+    try{ localStorage.setItem(LS_TUTORIAL,"1"); }catch(e){}
+    document.removeEventListener("keydown", onKey);
+    document.body.classList.remove("tutorial-open");
+    function done(){
+      root.innerHTML="";
+      if(lastFocused && lastFocused.focus) lastFocused.focus();
+    }
+    if(reducedMotion()){ done(); return; }
+    back.classList.add("closing");
+    setTimeout(done, 180);
+  }
+  document.getElementById("tutClose").onclick=close;
+  document.getElementById("tutBack").onclick=function(){
+    if(step===0) close(); else { step--; renderStep(); }
+  };
+  document.getElementById("tutNext").onclick=function(){
+    if(step>=TUTORIAL_STEPS.length-1) close();
+    else { step++; renderStep(); }
+  };
+  back.onclick=function(ev){ if(ev.target===this) close(); };
+  renderStep();
+  document.getElementById("tutNext").focus();
+}
+
+function labelTables(root){
+  if(!root) return;
+  root.querySelectorAll("table").forEach(function(tbl){
+    var heads=[];
+    var first=tbl.querySelector("tr");
+    if(first) first.querySelectorAll("th").forEach(function(th){ heads.push(th.textContent.trim()); });
+    tbl.querySelectorAll("tr").forEach(function(tr,ri){
+      if(ri===0) return;
+      tr.querySelectorAll("td").forEach(function(td,i){ td.setAttribute("data-label", heads[i]||""); });
+    });
+  });
+}
+
+// ---- 曲検索（曲名・チーム名・大会名義、スペース区切りAND） ----
+// 絞り込みは行の表示/非表示だけを切り替える。再描画しないので、
+// 入力途中の点数・感想・お気に入りや検索欄のフォーカスが消えない。
+function normalizeSearch(s){ return String(s==null?"":s).normalize("NFKC").toLowerCase(); }
+function searchKeywords(q){
+  return normalizeSearch(q).split(/\s+/).filter(function(k){ return k!==""; });
+}
+function entryMatchesSearch(e, keywords){
+  if(!keywords.length) return true;
+  var hay = normalizeSearch([e.song,e.team,e.compName].join("\n"));
+  return keywords.every(function(k){ return hay.indexOf(k)>=0; });
+}
+function searchBoxHTML(id, value, handler, which, disabled){
+  return '<div class="searchbox">'+
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>'+
+    '<input type="text" id="'+id+'" value="'+esc(value)+'" placeholder="'+(disabled?"譜面を読み込むと検索できます":"曲名・チーム名・大会名義で検索")+'" aria-label="曲検索" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"'+(disabled?" disabled":"")+' oninput="'+handler+'(this.value)" onkeydown="if(event.key===\'Escape\'&&this.value){event.preventDefault();clearSearch(\''+which+'\')}">'+
+    '<button type="button" class="search-clear hidden" id="'+id+'Clear" aria-label="検索をクリア" onclick="clearSearch(\''+which+'\')">×</button></div>';
+}
+function searchRowHTML(id, value, handler, which, countId, total, disabled){
+  return '<div class="search-row">'+searchBoxHTML(id,value,handler,which,disabled)+
+    '<span class="note search-count" id="'+countId+'" aria-live="polite">全'+total+'件</span></div>'+
+    '<div class="note search-hint">スペース区切りで複数のキーワードを組み合わせられます（すべて含む譜面が直接一致）。曲名などで一致したチームの他の提出曲も「同じチーム」として一緒に表示されます</div>';
+}
+function updateSearchUI(prefix, value, matched, total, keywords, direct){
+  var c=document.getElementById(prefix+"SearchCount");
+  if(c) c.textContent = !keywords.length ? ("全"+total+"件")
+    : (direct!=null && direct!==matched
+        ? ("表示 "+matched+"件 / 全"+total+"件（直接一致 "+direct+"件＋同じチーム "+(matched-direct)+"件）")
+        : ("該当 "+matched+"件 / 全"+total+"件"));
+  var empty=document.getElementById(prefix+"SearchEmpty");
+  if(empty) empty.classList.toggle("hidden", !(matched===0 && keywords.length>0));
+  var clear=document.getElementById(prefix+"SearchClear");
+  if(clear) clear.classList.toggle("hidden", !value);
+}
+// 直接一致した譜面のチームは、他の提出曲も「同じチーム」として表示する
+function searchShows(list, keywords){
+  var direct={}, matchedTeams={};
+  list.forEach(function(e){
+    if(entryMatchesSearch(e,keywords)){ direct[e.id]=1; matchedTeams[e.team]=1; }
+  });
+  var shows={};
+  list.forEach(function(e){
+    shows[e.id]={direct:!!direct[e.id],
+      show:!keywords.length || !!direct[e.id] || !!matchedTeams[e.team]};
+  });
+  return shows;
+}
+function applyOrgSearch(){
+  var keywords=searchKeywords(orgSearchVal), matched=0, direct=0;
+  var shows=searchShows(state.entries,keywords);
+  state.entries.forEach(function(e){
+    var row=document.getElementById("org-row-"+e.id);
+    if(!row) return;
+    var info=shows[e.id], mate=info.show && !info.direct && keywords.length>0;
+    row.classList.toggle("hidden",!info.show);
+    row.classList.toggle("team-mate",mate);
+    var badge=document.getElementById("org-sameteam-"+e.id);
+    if(badge) badge.classList.toggle("hidden",!mate);
+    if(info.show) matched++;
+    if(info.direct && keywords.length) direct++;
+  });
+  var tw=document.getElementById("orgEntriesTable");
+  if(tw) tw.classList.toggle("hidden", matched===0 && keywords.length>0);
+  updateSearchUI("org",orgSearchVal,matched,state.entries.length,keywords,direct);
+}
+function applyEvalSearch(){
+  var keywords=searchKeywords(evalSearchVal), matched=0, total=0, direct=0, lastVisible=null;
+  var targets=state.entries.filter(function(e){ return e.team!==me.team; });
+  var shows=searchShows(targets,keywords);
+  // 基本は検索枠だけ表示する。譜面が出るのは、検索語を入力したとき
+  // （該当譜面＋同じチームの他曲）か、「すべて表示」で開いたときだけ。
+  // 行の表示/非表示を切り替えるだけなので、入力途中の点数・感想は消えない。
+  var listVisible=keywords.length>0 || evalListOpen;
+  targets.forEach(function(e){
+    var el=document.getElementById("entry-"+e.id);
+    if(!el) return;
+    total++;
+    var info=shows[e.id], show=listVisible && info.show;
+    var mate=show && !info.direct && keywords.length>0;
+    el.classList.toggle("hidden",!show);
+    el.classList.toggle("team-mate",mate);
+    var badge=document.getElementById("eval-sameteam-"+e.id);
+    if(badge) badge.classList.toggle("hidden",!mate);
+    el.style.borderBottom="";
+    if(show){ matched++; lastVisible=el; }
+    if(info.direct && keywords.length) direct++;
+  });
+  if(lastVisible) lastVisible.style.borderBottom="0";
+  updateSearchUI("eval",evalSearchVal,matched,total,keywords,direct);
+  if(!keywords.length){
+    var c=document.getElementById("evalSearchCount");
+    if(c) c.textContent = evalListOpen
+      ? "全"+total+"件を表示中"
+      : "全"+total+"件（検索するか「すべて表示」を押すと譜面が出ます）";
+  }
+  var btn=document.getElementById("evalListToggle");
+  if(btn){
+    btn.textContent=evalListOpen ? "一覧を閉じる" : "すべて表示（"+total+"件）";
+    btn.setAttribute("aria-expanded", listVisible?"true":"false");
+  }
+}
+// 「すべて表示」／「一覧を閉じる」。押した結果がそのまま見た目になるよう、
+// 検索中だった場合は検索語も消して、全件表示か非表示のどちらかにする
+// （検索欄の×で消した場合は、開閉状態はそのまま保たれる）。
+function toggleEvalList(){
+  evalListOpen=!evalListOpen;
+  if(evalSearchVal){
+    evalSearchVal="";
+    var input=document.getElementById("evalSearch");
+    if(input) input.value="";
+  }
+  applyEvalSearch();
+}
+function onOrgSearch(v){ orgSearchVal=v; applyOrgSearch(); }
+function onEvalSearch(v){ evalSearchVal=v; applyEvalSearch(); }
+function clearSearch(which){
+  var input=document.getElementById(which+"Search");
+  if(which==="org"){ orgSearchVal=""; if(input) input.value=""; applyOrgSearch(); }
+  else { evalSearchVal=""; if(input) input.value=""; applyEvalSearch(); }
+  if(input) input.focus();
+}
+
+// ---- 集計 ----
+function statsFor(entry){
+  var scores=[], fav=0, total=0;
+  state.evaluations.forEach(function(ev){
+    if(ev.entryId===entry.id){ scores.push(ev.score); total+=ev.score; if(ev.favorite) fav++; }
+  });
+  var n=scores.length, trimmed=null, median=null, avg=null, sd=null, min=null;
+  if(n>0){
+    var sorted=scores.slice().sort(function(a,b){return a-b;});
+    min=sorted[0];
+    median = n%2 ? sorted[(n-1)/2] : (sorted[n/2-1]+sorted[n/2])/2;
+    avg = total/n;
+    var v=0; scores.forEach(function(s){ v+=(s-avg)*(s-avg); }); sd=Math.sqrt(v/n);
+    trimmed = n===1 ? scores[0] : (total-min)/(n-1);
+  }
+  return {entry:entry,n:n,total:total,fav:fav,trimmed:trimmed,median:median,avg:avg,sd:sd,min:min};
+}
+function classify(avg){
+  if(avg==null) return "—";
+  if(avg>=90) return "4"; if(avg>=85) return "3.5"; if(avg>=80) return "3";
+  if(avg>=75) return "2.5"; if(avg>=70) return "2"; if(avg>=65) return "1.5";
+  if(avg>=60) return "1"; return "0";
+}
+function ranked(){
+  var arr = state.entries.map(statsFor);
+  arr.sort(function(a,b){
+    if((a.trimmed==null)!==(b.trimmed==null)) return a.trimmed==null?1:-1;
+    if(a.trimmed!==b.trimmed) return b.trimmed-a.trimmed;
+    if(a.total!==b.total) return b.total-a.total;
+    if(a.fav!==b.fav) return b.fav-a.fav;
+    return (b.median||0)-(a.median||0);
+  });
+  return arr;
+}
+
+ 
+// 初期状態は空。譜面は主催者のスプレッドシートURL／CSV取り込み、
+// または配布用・提出JSONの読み込みで初めて入る（特定大会の譜面は埋め込まない）。
+function initialCompetition(){
+  return {name:"",duplicateLimit:5,entries:[],evaluations:[]};
+}
+function isEmpty(){ return !state || !state.entries.length; }
+function emptyGuideHTML(which){
+  var other = which==="org"
+    ? '<button class="btn sub small" onclick="setMode(\'eval\')">評価者モードへ</button>'
+    : '<button class="btn sub small" onclick="setMode(\'org\')">主催者モードへ</button>';
+  return '<div class="card empty-guide"><div class="mark" aria-hidden="true">♪</div><div>'+
+    '<h3>まだ譜面がありません</h3>'+
+    '<p>主催者モードでスプレッドシートURLやCSVを取り込むか、評価者モードで配布用JSONやTJAnalyzer評価用CSVを読み込んでください。読み込むと、ここに譜面が表示されます。</p>'+
+    '<div class="acts"><button class="btn small" onclick="showTutorial()">使い方を見る</button>'+other+'</div>'+
+    '</div></div>';
+}
+function truthy(s){
+  s=String(s||"").trim().toLowerCase();
+  return ["○","◯","有","あり","希望","true","1","yes","y","✓","✔","〇","on"].indexOf(s)>=0;
+}
+function parseCSVRows(text, delim){
+  var rows=[], row=[], cell="", inQ=false;
+  for(var i=0;i<text.length;i++){
+    var c=text[i];
+    if(inQ){
+      if(c==='"'){ if(text[i+1]==='"'){ cell+='"'; i++; } else inQ=false; }
+      else cell+=c;
+    }else if(c==='"' && cell===""){ inQ=true; }
+    else if(c===delim){ row.push(cell); cell=""; }
+    else if(c==="\n"){ row.push(cell); rows.push(row); row=[]; cell=""; }
+    else if(c!=="\r"){ cell+=c; }
+  }
+  if(cell!==""||row.length){ row.push(cell); rows.push(row); }
+  return rows;
+}
+function parseSheet(text){
+  text=String(text||"").replace(/^\ufeff/,"");
+  if(!text.trim()) throw new Error("データが空です");
+  var delim=",";
+  text.split("\n").slice(0,10).forEach(function(line){ if(line.indexOf("\t")>=0) delim="\t"; });
+  var rows=parseCSVRows(text, delim);
+  var headerIdx=-1, col={};
+  for(var i=0;i<rows.length;i++){
+    var m={};
+    rows[i].forEach(function(cell,j){
+      var h=String(cell).trim();
+      if(["No.","No","番号","チームNo","チームNo."].indexOf(h)>=0 || /No\.$/.test(h)) m.teamNo=j;
+      else if(h==="チーム名"||h==="チーム") m.team=j;
+      else if(["曲名","TITLE","タイトル","曲"].indexOf(h)>=0) m.song=j;
+      else if(["作曲者名","作曲者","アーティスト名","アーティスト","SUBTITLE"].indexOf(h)>=0) m.artist=j;
+      else if(h==="大会名義") m.compName=j;
+      else if(h==="本名義") m.realName=j;
+      else if(h==="意気込み") m.intention=j;
+      else if(h==="感想希望") m.request=j;
+    });
+    if(m.song!=null){ headerIdx=i; col=m; break; }
+  }
+  var start=0;
+  if(headerIdx>=0) start=headerIdx+1;
+  else col={teamNo:0,team:1,song:3,artist:4,compName:5,intention:6};
+  function get(row,key){ var j=col[key]; return (j==null||j>=row.length)?"":String(row[j]).trim(); }
+  var entries=[], lastNo="", lastTeam="";
+  rows.slice(start).forEach(function(row){
+    var song=get(row,"song");
+    if(!song) return;
+    var no=get(row,"teamNo"); if(no) lastNo=no;
+    var team=get(row,"team")||get(row,"realName");
+    if(team) lastTeam=team; else team=lastTeam;
+    if(!team) team="（チーム未設定）";
+    entries.push({id:"e"+String(entries.length+1).padStart(3,"0"),teamNo:lastNo,team:team,
+      song:song,artist:get(row,"artist"),compName:get(row,"compName"),
+      intention:get(row,"intention"),requestComment:truthy(get(row,"request"))});
+  });
+  if(!entries.length) throw new Error("譜面が1件も見つかりませんでした（曲名の列を確認してください）");
+  var seen={}; entries.forEach(function(e){ seen[e.team]=1; });
+  return {entries:entries,teams:Object.keys(seen).length,count:entries.length};
+}
+
+// 外部JSON・保存済みデータの検証。譜面IDはHTML属性やonclick内の文字列に
+// 埋め込まれるため、英数字・ハイフン・アンダースコア以外を含むIDや重複IDは
+// 安全なIDに振り直し、評価の entryId も追随させる。点数は数値に丸め、
+// 文字列項目は文字列に寄せる（細工したJSONでのスクリプト実行を防ぐ）。
+function sanitizeCompetitionData(entries, evaluations){
+  var used={}, remap={}, outEntries=[];
+  (Array.isArray(entries)?entries:[]).forEach(function(e,i){
+    if(!e || typeof e!=="object") e={};
+    var id=(typeof e.id==="string")?e.id:"";
+    if(!/^[A-Za-z0-9_-]+$/.test(id) || used[id]){
+      var n=i+1;
+      id="e"+String(n).padStart(3,"0");
+      while(used[id]){ n++; id="e"+String(n).padStart(3,"0"); }
+    }
+    used[id]=1;
+    if(typeof e.id==="string" && !(e.id in remap)) remap[e.id]=id;
+    outEntries.push({id:id,
+      teamNo:String(e.teamNo==null?"":e.teamNo),
+      team:String(e.team||"（チーム未設定）"),
+      song:String(e.song||""), artist:String(e.artist||""),
+      compName:String(e.compName||""), intention:String(e.intention||""),
+      requestComment:!!e.requestComment});
+  });
+  var outEvals=[];
+  (Array.isArray(evaluations)?evaluations:[]).forEach(function(ev){
+    if(!ev || typeof ev!=="object") return;
+    var entryId=(typeof ev.entryId==="string" && remap[ev.entryId])?remap[ev.entryId]:ev.entryId;
+    if(!used[entryId]) return;
+    var score=Number(ev.score);
+    if(!isFinite(score)) return;
+    outEvals.push({evaluator:String(ev.evaluator||""),
+      evaluatorTeam:String(ev.evaluatorTeam||""), entryId:entryId,
+      score:Math.min(100,Math.max(0,Math.round(score))),
+      comment:String(ev.comment||""), favorite:!!ev.favorite});
+  });
+  return {entries:outEntries, evaluations:outEvals};
+}
+
+// ---- 初期化 ----
+function init(){
+  try{ var m=localStorage.getItem(LS_ME); if(m) me=Object.assign(me,JSON.parse(m)); }catch(e){}
+  // 保存済みの本名義があれば使う（未保存・空欄保存のときは空欄のまま）
+  try{ var tn=localStorage.getItem(LS_TJ_NAME); if(tn!==null) tjNameVal=tn; }catch(e){}
+  try{ var s=localStorage.getItem(LS_KEY); if(s) state=JSON.parse(s); }catch(e){}
+  if(!state || !Array.isArray(state.entries)){
+    // 保存データがない（初めて開いた）場合は空状態から始める。
+    // 既に保存されているデータは、譜面0件の場合も含めてそのまま残す。
+    state=initialCompetition(); save();
+  }else{
+    var clean=sanitizeCompetitionData(state.entries, state.evaluations);
+    state={name:String(state.name||""), duplicateLimit:state.duplicateLimit,
+           entries:clean.entries, evaluations:clean.evaluations};
+    save();
+  }
+  // 保存済みデータの duplicateLimit はそのまま尊重する（強制移行しない）。
+  // 制限なしにしたい場合は主催者設定で0に変更でき、その設定が保存される。
+  // 初回起動（データ未読み込みで、まだモードを選んでいない）は
+  // モード選択画面から始める。既にデータがある場合は選択画面を出さず、
+  // 保存されたモードで開く。評価者を選んでCSV読み込み待ちのまま
+  // 閉じた場合は、そのステップから再開する。
+  var onboardFlag=null;
+  try{ onboardFlag=localStorage.getItem(LS_ONBOARD); }catch(e){}
+  if(!isEmpty()){
+    onboardStep=null;
+    if(onboardFlag!=="done") onboardSetFlag("done");
+  }else if(onboardFlag==="csv"){
+    onboardStep="csv";
+  }else if(onboardFlag==="done"){
+    onboardStep=null;
+  }else{
+    onboardStep="mode";
+  }
+  setMode(onboardStep==="csv" ? "eval" : (me.mode==="org" ? "org" : "eval"));
+  // チュートリアルは案内ステップの完了後に表示する（順序: モード選択
+  // → 配布用CSV読み込み → チュートリアル）。「使い方」からは常時見られる。
+  if(!onboardStep) maybeShowTutorial();
+  // 初期表示ではインジケータをアニメーションさせず、位置が決まってから有効化
+  requestAnimationFrame(function(){ requestAnimationFrame(function(){
+    var seg=document.getElementById("modeSeg");
+    if(seg) seg.classList.add("seg-ready");
+  }); });
+}
+function setMode(m){
+  var prev=mode, initial=!modeInitialized;
+  mode=m; modeInitialized=true; me.mode=m; saveMe();
+  document.getElementById("tabOrg").className = m==="org"?"on":"";
+  document.getElementById("tabEval").className = m==="eval"?"on":"";
+  document.getElementById("tabOrg").setAttribute("aria-pressed", m==="org"?"true":"false");
+  document.getElementById("tabEval").setAttribute("aria-pressed", m==="eval"?"true":"false");
+  var seg=document.getElementById("modeSeg");
+  if(seg) seg.dataset.mode=m;
+  document.getElementById("orgView").className = m==="org"?"":"hidden";
+  document.getElementById("evalView").className = m==="eval"?"":"hidden";
+  render();
+  var view=document.getElementById(
+    onboardStep ? "onboardView" : (m==="org"?"orgView":"evalView"));
+  if(initial){
+    // 初期表示のみ、カードを軽く stagger で出現させる
+    view.classList.add("anim-in");
+    setTimeout(function(){ view.classList.remove("anim-in"); }, 1000);
+  }else if(prev!==m){
+    view.classList.remove("view-enter-l","view-enter-r");
+    void view.offsetWidth;
+    var cls=(m==="eval"?"view-enter-r":"view-enter-l");
+    view.classList.add(cls);
+    if(viewAnimTimer) clearTimeout(viewAnimTimer);
+    viewAnimTimer=setTimeout(function(){ view.classList.remove(cls); }, 450);
+  }
+}
+function render(){
+  if(!state) return;
+  var seg=document.getElementById("modeSeg");
+  var onboard=document.getElementById("onboardView");
+  if(onboardStep){
+    // 案内ステップ中はヘッダーのモード切替を隠し、選択画面だけを出す
+    document.getElementById("compSubtitle").textContent =
+      onboardStep==="mode" ? "モードを選んでください"
+                           : "配布用CSVを読み込んでください";
+    if(seg) seg.classList.add("hidden");
+    document.getElementById("orgView").classList.add("hidden");
+    document.getElementById("evalView").classList.add("hidden");
+    onboard.classList.remove("hidden");
+    var changed = lastOnboardStep!==onboardStep;
+    lastOnboardStep=onboardStep;
+    onboard.classList.toggle("anim-in", changed);
+    renderOnboard();
+    if(changed) setTimeout(function(){ onboard.classList.remove("anim-in"); }, 1000);
+    return;
+  }
+  lastOnboardStep=null;
+  if(seg) seg.classList.remove("hidden");
+  onboard.classList.add("hidden");
+  onboard.innerHTML="";
+  document.getElementById("orgView").className = mode==="org"?"":"hidden";
+  document.getElementById("evalView").className = mode==="eval"?"":"hidden";
+  document.getElementById("compSubtitle").textContent = isEmpty()
+    ? "データ未読み込み"
+    : (state.name ? state.name + "　" : "") +
+      teams().length + "チーム / " + state.entries.length + "譜面 / 評価 " + state.evaluations.length + "件";
+  if(mode==="org") renderOrg(); else renderEval();
+  labelTables(document.getElementById(mode==="org"?"orgView":"evalView"));
+  if(pendingTutorial){ pendingTutorial=false; maybeShowTutorial(); }
+}
+
+// ================= 初回起動の案内ステップ =================
+// 1) 評価者／主催者モードの2択 → 2) 評価者なら配布用CSVの読み込み。
+// 選択は me.mode と LS_ONBOARD に保存し、次回はそのモードで開く。
+// オールリセットで LS_ONBOARD も消えるため、再び選択画面から始まる。
+function onboardSetFlag(v){
+  try{
+    if(v) localStorage.setItem(LS_ONBOARD, v);
+    else localStorage.removeItem(LS_ONBOARD);
+  }catch(e){}
+}
+function onboardProgressHTML(stepNum){
+  return '<div class="onboard-progress" aria-hidden="true">'+
+    '<i class="on"></i><i'+(stepNum>=2?' class="on"':'')+'></i></div>';
+}
+function renderOnboard(){
+  var h="";
+  if(onboardStep==="mode"){
+    h += '<div class="onboard">'+onboardProgressHTML(1);
+    h += '<div class="onboard-kicker">ステップ 1 / 2　モード選択</div>';
+    h += '<h2 class="onboard-title" id="onboardTitle" tabindex="-1">どちらで使いますか？</h2>';
+    h += '<p class="onboard-lead">立場に合わせて選んでください。選んだモードは保存されて次回もそのモードで開き、後から画面上部の切り替えでいつでも変更できます。</p>';
+    h += '<div class="mode-grid">';
+    h += '<button type="button" class="mode-card" onclick="chooseOnboardMode(\'eval\')">'+
+      '<span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>'+
+      '<span class="mode-name">評価者モード</span>'+
+      '<span class="mode-desc">譜面を評価する人向け。主催者から配布された評価用CSV／JSONを読み込んで、点数・お気に入り・感想を付けて提出します。次に配布用CSVの読み込みへ進みます。</span>'+
+      '<span class="mode-go">評価者モードではじめる ›</span></button>';
+    h += '<button type="button" class="mode-card" onclick="chooseOnboardMode(\'org\')">'+
+      '<span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4a3 3 0 0 1 6 0"/><path d="M9 11h6M9 15h6"/></svg></span>'+
+      '<span class="mode-name">主催者モード</span>'+
+      '<span class="mode-desc">大会を運営する人向け。スプレッドシートやCSVから譜面を取り込んで大会を設定し、評価者へ配布用データを作ります。集まった提出の集計もこちらです。</span>'+
+      '<span class="mode-go">主催者モードではじめる ›</span></button>';
+    h += '</div>';
+    h += '<div class="onboard-help"><button type="button" class="btn sub small" onclick="showTutorial()">使い方を見る</button></div>';
+    h += '</div>';
+  }else{
+    h += '<div class="onboard">'+onboardProgressHTML(2);
+    h += '<div class="onboard-kicker">ステップ 2 / 2　評価者モード</div>';
+    h += '<h2 class="onboard-title" id="onboardTitle" tabindex="-1">配布された評価用CSVを読み込んでください</h2>';
+    h += '<p class="onboard-lead">主催者から受け取ったTJAnalyzer評価用CSVを読み込むと、大会名・譜面・点数かぶり上限が反映されて、通常の評価者画面へ進みます。配布用（点数なし）も、点数が入っている提出／途中保存CSVも同じ入口で読み込め、点数入りならその評価（点数・お気に入り・感想）も引き継がれます。</p>';
+
+    h += '<div class="card onboard-card" style="margin-top:18px"><h3>TJAnalyzer評価用CSV</h3>';
+    h += '<div class="note">チーム名は team_name 列、曲名は song_title 列の値をそのまま使います（サブタイトルはなし）。</div>';
+    h += '<div class="row"><label for="onboardCsvFile">評価用CSVファイル</label>'+
+      '<input type="file" id="onboardCsvFile" accept=".csv,.txt,text/csv,text/plain" onclick="this.value=\'\'" onchange="onboardLoadFile(this,\'csv\')"></div>';
+    h += '<details><summary>CSVを貼り付けて読み込む（ファイルが開けないとき）</summary>';
+    h += '<textarea class="paste-json" id="onboardCsvPaste" placeholder="TJAnalyzer評価用CSVをここに貼り付け" oninput="onboardCsvPasteVal=this.value">'+esc(onboardCsvPasteVal)+'</textarea>';
     h += '<div class="row"><button type="button" class="btn small" onclick="onboardLoadPaste(\'csv\')">貼り付けたCSVを読み込む</button></div></details></div>';
 
     h += '<div class="card onboard-card"><h3>配布用JSONの場合</h3>';
@@ -758,1371 +1394,4 @@ function parseTJAnalyzerCSV(text){
   var rows=parseCSVRows(text, delim);
   var headerIdx=-1, col={};
   for(var i=0;i<Math.min(rows.length,10);i++){
-    var m={};
-    rows[i].forEach(function(cell,j){
-      var h=String(cell).trim();
-      if(h && m[h]==null) m[h]=j;
-    });
-    if(m.format_version!=null && m.song_id!=null && m.song_title!=null){
-      headerIdx=i; col=m; break;
-    }
-  }
-  if(headerIdx<0) return null;
-  var required=["tournament_name","team_name","team_order","team_member_order",
-                "contest_name","comment_requested","max_tie_count"];
-  var missing=required.filter(function(k){ return col[k]==null; });
-  if(missing.length)
-    throw new Error("TJAnalyzer評価用CSVに必要な列（"+missing.join("、")+"）がありません");
-  function get(row,key){
-    var j=col[key];
-    return (j==null||j>=row.length)?"":String(row[j]);
-  }
-  function getT(row,key){ return get(row,key).trim(); }
-  var name="", maxTieRaw="", bySong={}, order=[], rawEvals=[], selfTeam={};
-  rows.slice(headerIdx+1).forEach(function(row,idx){
-    if(!row.some(function(c){ return String(c).trim()!==""; })) return;
-    if(!name) name=getT(row,"tournament_name");
-    if(!maxTieRaw) maxTieRaw=getT(row,"max_tie_count");
-    var evaluator=getT(row,"evaluator_name");
-    // 評価者のチームは is_self=TRUE の行のチームから推定する（なければ空）
-    if(truthy(getT(row,"is_self")) && evaluator && !selfTeam[evaluator])
-      selfTeam[evaluator]=getT(row,"team_name");
-    var songId=getT(row,"song_id")||("__row"+idx);
-    var song=getT(row,"song_title");
-    if(!bySong[songId]){
-      if(!song) return;
-      var rec={songId:songId, idx:idx,
-        teamOrder:parseFloat(getT(row,"team_order")),
-        memberOrder:parseFloat(getT(row,"team_member_order")),
-        team:getT(row,"team_name")||"（チーム未設定）",
-        teamNo:getT(row,"team_order"),
-        song:song, compName:getT(row,"contest_name"),
-        requestComment:truthy(getT(row,"comment_requested"))};
-      bySong[songId]=rec; order.push(rec);
-    }
-    var scoreRaw=getT(row,"score");
-    if(scoreRaw!==""){
-      var score=Number(scoreRaw);
-      if(!isFinite(score))
-        throw new Error("点数「"+scoreRaw+"」が数値ではありません（"+(song||songId)+"）");
-      rawEvals.push({evaluator:evaluator, songId:songId, score:score,
-        favorite:truthy(getT(row,"favorite")), comment:get(row,"comment")});
-    }
-  });
-  if(!order.length)
-    throw new Error("譜面が1件も見つかりませんでした（song_titleの列を確認してください）");
-  // 並びは team_order → team_member_order 順（同順位はCSVの出現順）
-  order.sort(function(a,b){
-    var ao=isFinite(a.teamOrder)?a.teamOrder:1e9;
-    var bo=isFinite(b.teamOrder)?b.teamOrder:1e9;
-    if(ao!==bo) return ao-bo;
-    var am=isFinite(a.memberOrder)?a.memberOrder:1e9;
-    var bm=isFinite(b.memberOrder)?b.memberOrder:1e9;
-    if(am!==bm) return am-bm;
-    return a.idx-b.idx;
-  });
-  // entry id は e001 形式で振り直し、song_id との対応はここで保持する
-  var entries=[], idBySong={}, teamSeq={}, seq=0;
-  order.forEach(function(r,i){
-    var id="e"+String(i+1).padStart(3,"0");
-    idBySong[r.songId]=id;
-    var teamNo=r.teamNo;
-    if(/^\d+\.0+$/.test(teamNo)) teamNo=String(parseInt(teamNo,10));
-    if(!teamNo){
-      if(!(r.team in teamSeq)) teamSeq[r.team]=++seq;
-      teamNo=String(teamSeq[r.team]);
-    }
-    entries.push({id:id, teamNo:teamNo, team:r.team, song:r.song, artist:"",
-      compName:r.compName, intention:"", requestComment:r.requestComment});
-  });
-  var teamByEntryId={};
-  entries.forEach(function(e){ teamByEntryId[e.id]=e.team; });
-  var evaluations=[], evalIndex={}, skippedSelf=0;
-  rawEvals.forEach(function(ev){
-    var entryId=idBySong[ev.songId];
-    if(!entryId) return;
-    var evaluatorTeam=selfTeam[ev.evaluator]||"";
-    if(evaluatorTeam && evaluatorTeam===teamByEntryId[entryId]){
-      skippedSelf++; return;
-    }
-    var rec={evaluator:ev.evaluator, evaluatorTeam:evaluatorTeam,
-      entryId:entryId, score:ev.score, comment:ev.comment,
-      favorite:ev.favorite};
-    var key=ev.evaluator+"\n"+evaluatorTeam+"\n"+entryId;
-    if(key in evalIndex) evaluations[evalIndex[key]]=rec;
-    else { evalIndex[key]=evaluations.length; evaluations.push(rec); }
-  });
-  // 点数被り上限: max_tie_count が譜面数以上なら制限なし（0）、
-  // それ未満ならその値。値がない／不正な場合だけ既定の5回
-  var maxTie=parseInt(maxTieRaw,10);
-  var duplicateLimit=!isFinite(maxTie)?5
-    :(maxTie>=entries.length?0:Math.max(1,maxTie));
-  var evaluatorList=[], seenEv={};
-  evaluations.forEach(function(ev){
-    var k=ev.evaluator+"\n"+ev.evaluatorTeam;
-    if(!seenEv[k]){
-      seenEv[k]=1;
-      evaluatorList.push({name:ev.evaluator, team:ev.evaluatorTeam});
-    }
-  });
-  return {name:name, duplicateLimit:duplicateLimit, entries:entries,
-    evaluations:evaluations, skippedSelf:skippedSelf,
-    evaluatorList:evaluatorList};
-}
-// TJAnalyzer評価用CSVなら現在のデータを置き換えて true、形式でなければ
-// false を返す（不正なCSVは例外）。置き換えの確認・評価者の引き継ぎ・
-// トーストはJSON読み込み（applyCompetitionJSON）と共通。
-function applyTJAnalyzerCSV(text, isEval, onApplied){
-  var d=parseTJAnalyzerCSV(text);
-  if(!d) return false;
-  applyCompetitionJSON(d, isEval, function(){
-    var msg="読み込み完了: "+(state.name?"「"+state.name+"」":"")+
-      teams().length+"チーム / "+state.entries.length+"譜面 / 評価"+
-      state.evaluations.length+"件を取り込みました";
-    if(d.skippedSelf)
-      msg+="（自チームへの評価"+d.skippedSelf+"件はスキップしました）";
-    if(isEval && d.evaluatorList.length===1 && !d.evaluatorList[0].team &&
-       d.evaluations.length && !me.team)
-      msg+="。評価者「"+d.evaluatorList[0].name+
-        "」の評価として表示しています。自分のチームを選ぶと、そのチームの譜面が評価対象から外れて評価も引き継がれます";
-    if(isEval){ tjCsvStatus=msg; evalStatus=""; }
-    else orgStatus=msg;
-    if(onApplied) onApplied();
-  });
-  return true;
-}
-function tjCsvError(e){
-  tjCsvStatus="エラー: TJAnalyzer評価用CSVを読み込めませんでした（"+e.message+"）";
-  render(); showToast(tjCsvStatus, true);
-}
-function importTJCSVFile(input){
-  var f=input.files[0];
-  if(!f){ showToast("ファイルが選択されていません", true); return; }
-  showToast("評価用CSVを読み込んでいます…");
-  readFileText(f, function(t){
-    try{
-      if(!applyTJAnalyzerCSV(t, true))
-        throw new Error("TJAnalyzer形式の列（format_version、song_id、song_titleなど）が見つかりません。配布された評価用CSVか確認してください");
-    }catch(e){ tjCsvError(e); }
-  }, function(e){
-    tjCsvError(new Error("ファイルを読めませんでした（"+e.message+"）。「CSVを貼り付けて読み込む」を使ってください"));
-  });
-}
-function importTJCSVPaste(){
-  var t=(document.getElementById("evalTjCsvPaste")||{}).value||"";
-  tjCsvPasteVal=t;
-  if(!t.trim()){
-    tjCsvStatus="エラー: 貼り付け欄が空です。評価用CSVを貼り付けてから押してください";
-    render(); showToast(tjCsvStatus, true); return;
-  }
-  try{
-    if(!applyTJAnalyzerCSV(t, true, function(){ tjCsvPasteVal=""; }))
-      throw new Error("TJAnalyzer形式の列（format_version、song_id、song_titleなど）が見つかりません。配布された評価用CSVか確認してください");
-  }catch(e){ tjCsvError(e); }
-}
-
-// リセット時に消す入力途中の状態（下書き・開閉など）。
-// full=true（空の状態に戻す）のときは検索・貼り付け欄・シートURLも空にする。
-function clearTransientState(full){
-  drafts={}; commentOpen={}; formCommentOpen={};
-  editingId=null; editDraft=null; editCommentOpen=false; editClosingId=null;
-  scoredOpen={}; scoredFilter={type:"all",min:75};
-  evalListOpen=false; formListOpen=false; loadCardOpen=false;
-  if(full){
-    orgSearchVal=""; evalSearchVal="";
-    sheetUrlVal=""; pasteVal=""; evalPasteVal=""; orgEvalPasteVal=""; orgOpenPasteVal="";
-    tjPasteVal=""; tjStatus=""; tjResult=null;
-    tjCsvPasteVal=""; tjCsvStatus="";
-    onboardCsvPasteVal=""; onboardJsonPasteVal=""; onboardStatus="";
-  }
-  suppressDraftCapture=true;
-}
-function resetToInitial(){
-  var msg="空の状態に戻しますか？\n\n"+
-    "消えるもの: 現在のデータすべて（大会名"+(state.name?"「"+state.name+"」":"（未入力）")+"・"+
-      teams().length+"チーム / "+state.entries.length+"譜面・評価"+state.evaluations.length+
-      "件・点数被り許容数や感想希望などの設定）、評価者名・自分のチームの設定、入力途中の下書き、検索や貼り付け欄の内容\n"+
-    "戻る先: 空の状態（大会名未入力・0チーム / 0譜面・評価0件・点数被り許容数5回）。"+
-      "譜面はスプレッドシートURL／CSVの取り込みや、配布用・提出JSON、TJAnalyzer評価用CSVの読み込みで入れ直せます\n"+
-    "残るもの: 表示中のモード（モード選択画面は出ません）と、使い方チュートリアルの表示済み状態\n\n"+
-    "この操作は元に戻せません。必要な場合は先に「全データをJSON出力」でバックアップしてください。";
-  showConfirm(msg, function(){
-    state=initialCompetition();
-    me={team:"",name:"",request:false,mode:mode};
-    saveMe();
-    onboardStep=null; onboardSetFlag("done");
-    clearTransientState(true);
-    orgStatus="空の状態に戻しました（0チーム / 0譜面・評価0件）";
-    evalStatus="";
-    save(); render(); showToast(orgStatus);
-  }, {okLabel:"空の状態に戻す", danger:true});
-}
-
-
-// オールリセット: 譜面・評価・設定・評価者設定だけでなく、
-// チュートリアル表示済みフラグも含め、このアプリが localStorage に
-// 保存したデータを全部消して、初めて開いたときと同じ状態に戻す。
-function allReset(){
-  var msg="オールリセットしますか？すべて消えます。\n\n"+
-    "消えるもの: 譜面・評価・大会名・点数被り許容数・感想希望などの設定、"+
-      "評価者のチーム／名前／感想希望、入力途中の下書き、検索・貼り付け欄・絞り込みなどの状態、"+
-      "使い方チュートリアルの表示済み状態。つまり、このブラウザに保存したこのアプリのデータ全部です\n"+
-    "戻る先: 初めて開いたときと同じ空状態（大会名未入力・0譜面・評価0件）で、"+
-      "まず評価者／主催者モードの選択画面が出ます（評価者を選ぶと配布用CSVの"+
-      "読み込みステップへ進み、そのあと使い方チュートリアルが表示されます）\n\n"+
-    "この操作は元に戻せません。必要な場合は先に「全データをJSON出力」や「提出JSONをコピー」で控えてください。";
-  showConfirm(msg, function(){
-    try{
-      localStorage.removeItem(LS_KEY);
-      localStorage.removeItem(LS_ME);
-      localStorage.removeItem(LS_TUTORIAL);
-      localStorage.removeItem(LS_TJ_NAME);
-      localStorage.removeItem(LS_ONBOARD);
-    }catch(e){}
-    state=initialCompetition();
-    me={team:"",name:"",request:false};
-    tjNameVal="";
-    clearTransientState(true);
-    orgStatus=""; evalStatus="";
-    // 初回表示と同じくモード選択画面から始める。チュートリアルは
-    // モード選択（評価者ならCSV読み込みステップ）の完了後に表示する
-    onboardStep="mode"; pendingTutorial=false;
-    setMode("eval");
-    showToast("オールリセットしました");
-  }, {okLabel:"オールリセットする", danger:true});
-}
-
-// ================= 評価者モード =================
-// 自分のチームを選んだら、チーム未設定の自分の評価（is_self のない
-// 提出CSVを取り込んだ場合など）をそのチームに引き継ぐ。これをしないと
-// チームを選んだ瞬間に取り込んだ評価が自分の評価として表示されなくなる。
-function onMeTeamChange(v){
-  me.team=v; saveMe();
-  if(v && me.name){
-    var changed=false;
-    state.evaluations.forEach(function(ev){
-      if(ev.evaluator===me.name && !ev.evaluatorTeam){
-        ev.evaluatorTeam=v; changed=true;
-      }
-    });
-    if(changed){
-      save();
-      evalStatus="評価者「"+me.name+"」の評価をチーム「"+v+"」に引き継ぎました";
-      tjCsvStatus="";
-    }
-  }
-  render();
-}
-function myEvaluations(){
-  return state.evaluations.filter(function(ev){
-    return ev.evaluator===me.name && ev.evaluatorTeam===me.team; });
-}
-function myEvalFor(entryId){
-  var found=null;
-  myEvaluations().forEach(function(ev){ if(ev.entryId===entryId) found=ev; });
-  return found;
-}
-// 自分の評価だけを全削除する。譜面データ・大会設定・他の評価者の評価・
-// 自分のチーム／評価者名は残す。入力途中の下書きも一緒に消す。
-function resetMyEvaluations(){
-  if(!me.team || !me.name){
-    showToast("先に自分のチームと評価者名を設定してください", true);
-    return;
-  }
-  var mine=myEvaluations();
-  if(!mine.length){
-    showToast("削除できる自分の評価はありません");
-    return;
-  }
-  var favCount=mine.filter(function(ev){ return ev.favorite; }).length;
-  var commentCount=mine.filter(function(ev){
-    return ev.comment && ev.comment.trim(); }).length;
-  var msg="自分の評価をリセットしますか？\n\n"+
-    "消えるもの: 「"+me.name+"」（"+me.team+"）の評価"+mine.length+
-      "件（点数・お気に入り"+favCount+"件・感想"+commentCount+"件）と、入力途中の下書き\n"+
-    "残るもの: 譜面データ、大会設定、他の評価者の評価、あなたのチーム・評価者名\n\n"+
-    "この操作は元に戻せません。必要な場合は先に「提出JSONをコピー」で控えてください。";
-  showConfirm(msg, function(){
-    state.evaluations=state.evaluations.filter(function(ev){
-      return !(ev.evaluator===me.name && ev.evaluatorTeam===me.team); });
-    clearTransientState();
-    evalStatus="自分の評価をリセットしました（"+mine.length+"件削除）";
-    save(); render(); showToast(evalStatus);
-  }, {okLabel:"リセットする", danger:true});
-}
-// ---- 評価入力（点数・お気に入り・感想を横一列、感想は折りたたみ） ----
-function favBtnHTML(id, prefix, on){
-  return '<button type="button" class="fav-btn'+(on?" on":"")+'" id="'+prefix+'fav-'+esc(id)+
-    '" aria-pressed="'+(on?"true":"false")+'" aria-label="お気に入り" title="お気に入り" onclick="toggleFav(this)">'+
-    '<span class="heart" aria-hidden="true">'+(on?"♥":"♡")+'</span>'+
-    '<span class="fav-text">お気に入り</span></button>';
-}
-function setFav(btn, on){
-  if(!btn) return;
-  btn.setAttribute("aria-pressed", on?"true":"false");
-  btn.classList.toggle("on", !!on);
-  var heart=btn.querySelector(".heart");
-  if(heart) heart.textContent = on?"♥":"♡";
-}
-function toggleFav(btn){
-  var on=btn.getAttribute("aria-pressed")!=="true";
-  setFav(btn, on);
-  if(on){
-    var heart=btn.querySelector(".heart");
-    if(heart){ heart.classList.remove("pop"); void heart.offsetWidth; heart.classList.add("pop"); }
-  }
-}
-function favValue(el){ return !!el && el.getAttribute("aria-pressed")==="true"; }
-// 畳んだ状態でも分かるバッジ: 必須 / 任意 / 入力済み文字数 / 50点未満の不足分
-function commentBadgeInfo(comment, required, scoreRaw){
-  var text=comment||"", len=text.length, has=text.trim().length>0;
-  var score=Number(scoreRaw);
-  var hasScore = scoreRaw!=="" && scoreRaw!=null && isFinite(score);
-  if(hasScore && score<50)
-    return len>=200 ? {cls:"done",text:len+"字"}
-                    : {cls:"req",text:len?("あと"+(200-len)+"字"):"200字必須"};
-  if(has) return {cls:"done",text:len+"字"};
-  if(required) return {cls:"req",text:"必須"};
-  return {cls:"opt",text:"任意"};
-}
-function commentCountText(comment, required, scoreRaw){
-  var len=(comment||"").length, score=Number(scoreRaw), s=len+"文字";
-  if(scoreRaw!=="" && scoreRaw!=null && isFinite(score) && score<50)
-    s += " / 200文字以上必須"+(len>=200?"（達成）":"（あと"+(200-len)+"文字）");
-  else if(required) s += "（感想必須）";
-  return s;
-}
-function evalControlsHTML(e, prefix, scoreVal, favOn, comment, required, isOpen, saveHTML){
-  var badge=commentBadgeInfo(comment, required, scoreVal);
-  var h='<div class="eval-row">';
-  h += '<label class="ctl-label" for="'+prefix+'score-'+esc(e.id)+'">点数</label>';
-  h += '<input type="number" min="0" max="100" step="1" inputmode="numeric" enterkeyhint="done" autocomplete="off" class="score-input" id="'+
-    prefix+'score-'+esc(e.id)+'" placeholder="点数" aria-label="点数（0〜100）" value="'+
-    esc(scoreVal==null?"":scoreVal)+'" onfocus="this.select()" onkeydown="scoreEnter(event,\''+esc(e.id)+'\',\''+prefix+
-    '\')" oninput="updateDup(\''+esc(e.id)+'\',\''+prefix+
-    '\');updateCommentMeta(\''+esc(e.id)+'\',\''+prefix+'\')">';
-  h += favBtnHTML(e.id, prefix, favOn);
-  h += '<button type="button" class="comment-toggle" id="'+prefix+'comment-toggle-'+esc(e.id)+
-    '" aria-expanded="'+(isOpen?"true":"false")+'" aria-controls="'+prefix+'comment-wrap-'+esc(e.id)+
-    '" onclick="toggleComment(\''+esc(e.id)+'\',\''+prefix+'\')">感想'+
-    '<span class="comment-badge '+badge.cls+'" id="'+prefix+'comment-badge-'+esc(e.id)+'">'+esc(badge.text)+'</span>'+
-    '<span class="chevron" aria-hidden="true">▾</span></button>';
-  if(saveHTML) h += saveHTML;
-  h += '</div>';
-  h += '<div class="status dup-status" id="'+prefix+'dup-'+esc(e.id)+'"></div>';
-  h += '<div class="comment-wrap'+(isOpen?"":" hidden")+'" data-open="'+(isOpen?"1":"0")+
-    '" id="'+prefix+'comment-wrap-'+esc(e.id)+'">';
-  h += '<textarea id="'+prefix+'comment-'+esc(e.id)+'" placeholder="感想'+(required?'（必須）':'')+
-    '。50点未満の場合は200文字以上必須" oninput="updateCommentMeta(\''+esc(e.id)+'\',\''+prefix+'\')">'+
-    esc(comment||"")+'</textarea>';
-  h += '<div class="comment-meta" id="'+prefix+'comment-count-'+esc(e.id)+'">'+
-    esc(commentCountText(comment, required, scoreVal))+'</div>';
-  h += '</div>';
-  return h;
-}
-function updateCommentMeta(entryId, prefix){
-  prefix=prefix||"";
-  var e=entryById(entryId); if(!e) return;
-  var required=e.requestComment && me.request;
-  var ta=document.getElementById(prefix+"comment-"+entryId);
-  var scoreEl=document.getElementById(prefix+"score-"+entryId);
-  var comment=ta?ta.value:"", scoreVal=scoreEl?scoreEl.value:"";
-  var badgeEl=document.getElementById(prefix+"comment-badge-"+entryId);
-  if(badgeEl){
-    var b=commentBadgeInfo(comment, required, scoreVal);
-    badgeEl.className="comment-badge "+b.cls;
-    badgeEl.textContent=b.text;
-  }
-  var countEl=document.getElementById(prefix+"comment-count-"+entryId);
-  if(countEl) countEl.textContent=commentCountText(comment, required, scoreVal);
-}
-function setCommentOpen(entryId, prefix, open, animate){
-  prefix=prefix||"";
-  var wrap=document.getElementById(prefix+"comment-wrap-"+entryId);
-  var btn=document.getElementById(prefix+"comment-toggle-"+entryId);
-  if(btn) btn.setAttribute("aria-expanded", open?"true":"false");
-  if(prefix==="edit-"){
-    editCommentOpen=open;
-    if(editDraft) editDraft.commentOpen=open;
-  }else{
-    commentOpen[entryId]=open;
-    if(drafts[entryId]) drafts[entryId].commentOpen=open;
-  }
-  if(wrap){
-    // 開閉状態は data-open が正。アニメーション中は hidden が付いていなくても
-    // captureDrafts が正しい状態を読める
-    wrap.dataset.open=open?"1":"0";
-    if(animate===false){
-      if(wrap._animTimer){ clearTimeout(wrap._animTimer); wrap._animTimer=null; }
-      wrap.classList.remove("animating");
-      wrap.style.height=""; wrap.style.opacity="";
-      wrap.style.paddingTop=""; wrap.style.paddingBottom="";
-      wrap.style.marginTop=""; wrap.style.marginBottom="";
-      wrap.classList.toggle("hidden", !open);
-    }else{
-      animatePanel(wrap, open);
-    }
-  }
-}
-function toggleComment(entryId, prefix){
-  prefix=prefix||"";
-  var btn=document.getElementById(prefix+"comment-toggle-"+entryId);
-  if(!btn) return;
-  var open=btn.getAttribute("aria-expanded")!=="true";
-  setCommentOpen(entryId, prefix, open);
-  if(open){
-    var ta=document.getElementById(prefix+"comment-"+entryId);
-    if(ta) ta.focus();
-  }
-}
-function captureDrafts(){
-  // リセット直後は、まだ画面に残っている古い入力欄から下書きを拾い直さない
-  if(suppressDraftCapture){ suppressDraftCapture=false; return; }
-  if(editingId){
-    var es=document.getElementById("edit-score-"+editingId);
-    if(es){
-      var ew=document.getElementById("edit-comment-wrap-"+editingId);
-      editDraft={score:es.value,
-        comment:document.getElementById("edit-comment-"+editingId).value,
-        favorite:favValue(document.getElementById("edit-fav-"+editingId)),
-        commentOpen:ew?ew.dataset.open==="1":editCommentOpen};
-      editCommentOpen=editDraft.commentOpen;
-    }
-  }
-  state.entries.forEach(function(e){
-    var s=document.getElementById("score-"+e.id);
-    if(!s) return;
-    var w=document.getElementById("comment-wrap-"+e.id);
-    var open=w?w.dataset.open==="1":!!commentOpen[e.id];
-    commentOpen[e.id]=open;
-    drafts[e.id]={score:s.value,
-      comment:document.getElementById("comment-"+e.id).value,
-      favorite:favValue(document.getElementById("fav-"+e.id)),
-      commentOpen:open};
-  });
-}
-function renderEval(){
-  captureDrafts();
-  editClosingId=null; // 再描画で修正パネルは作り直されるため、閉じかけ状態は無効
-  // 分布バーの現在の高さ（アニメーション途中でも）を控え、そこから遷移させる
-  var curBars=document.querySelectorAll("#evalView .distbar div");
-  if(curBars.length===11)
-    prevDist=Array.prototype.map.call(curBars,function(b){
-      return Math.max(3, b.offsetHeight/64*100); });
-  var h="", empty=isEmpty(), dis=empty?" disabled":"";
-  // 評価者モードは読み込み枠を最初に置き、その次に「あなたについて」。
-  // 読み込み枠はTJAnalyzer評価用CSV（配布用／提出）とJSON（配布用／提出）の
-  // 両方を扱える形に1つにまとめる（ファイル選択／貼り付けの両経路あり）。
-  // ただし譜面が読み込み済みのときは大きな枠を畳んで
-  // 「別のCSV/JSONを読み込む」の見出しだけにし、タップで開閉できるようにする
-  // （未読み込みのときは従来通り大きく表示。読み込み完了直後も自動で畳まれる）。
-  var loadOpen = empty || loadCardOpen;
-  if(empty){
-    h += '<h2 style="text-transform:none">TJAnalyzer評価用CSVとJSONを読み込む</h2>'+
-      '<div class="card load-card" id="loadCard">';
-  }else{
-    h += '<div class="scored-heading-row"><h2 class="scored-heading" style="text-transform:none">'+
-      '<button type="button" class="section-toggle" id="loadCardToggle"'+
-      ' aria-expanded="'+loadOpen+'" aria-controls="loadCard" onclick="toggleLoadCard()">'+
-      '<span>別のCSV/JSONを読み込む</span>'+
-      '<span class="st-count">'+teams().length+'チーム / '+state.entries.length+'譜面</span>'+
-      '<span class="sg-chevron" aria-hidden="true">›</span></button></h2></div>';
-    h += '<div class="card load-card'+(loadOpen?'':' hidden')+'" id="loadCard">';
-  }
-  h += '<div class="note">主催者から配布された評価用CSV／JSONを読み込むと、大会名・譜面・点数かぶり上限が反映されて評価を始められます。配布用（点数・評価なし）も、点数や評価が入っている提出／途中保存データも読み込め、入っている評価（点数・お気に入り・感想）は引き継がれます。読み込むと現在のデータは置き換わります（現在の評価が消える場合は確認ダイアログが出ます）。評価はこのブラウザに自動保存されます。</div>';
-
-  h += '<div class="load-sub first">TJAnalyzer評価用CSV（配布用／提出）</div>';
-  h += '<div class="note" style="margin-top:2px">チーム名は team_name 列、曲名は song_title 列の値をそのまま使います（サブタイトルはなし。曲名に作曲者や副題は付け足しません）。</div>';
-  h += '<div class="row"><label for="evalTjCsvFile">評価用CSVファイル</label>'+
-       '<input type="file" id="evalTjCsvFile" accept=".csv,.txt,text/csv,text/plain" onclick="this.value=\'\'" onchange="importTJCSVFile(this)"></div>';
-  h += '<details><summary>CSVを貼り付けて読み込む（ファイルが開けないとき）</summary>';
-  h += '<textarea class="paste-json" id="evalTjCsvPaste" placeholder="TJAnalyzer評価用CSVをここに貼り付け" oninput="tjCsvPasteVal=this.value">'+esc(tjCsvPasteVal)+'</textarea>';
-  h += '<div class="row"><button class="btn sub small" onclick="importTJCSVPaste()">貼り付けたCSVを読み込む</button></div></details>';
-  h += '<div class="status'+(tjCsvStatus.indexOf("エラー")===0?" err":"")+'" id="tjCsvStatus" aria-live="polite">'+esc(tjCsvStatus)+'</div>';
-
-  h += '<div class="load-sub json">JSON（配布用／提出）</div>';
-  h += '<div class="row"><label for="evalJsonFile">配布用／提出JSONファイル</label>'+
-       '<input type="file" id="evalJsonFile" accept=".json,.txt,application/json,text/plain" onclick="this.value=\'\'" onchange="openCompetitionEval(this)"></div>';
-  h += '<details><summary>JSONを貼り付けて読み込む（ファイルが開けないとき・別端末からの引き継ぎ）</summary>';
-  h += '<textarea class="paste-json" id="evalPaste" placeholder="配布用JSON／提出JSONをここに貼り付け。提出JSONなら評価も引き継がれます" oninput="evalPasteVal=this.value">'+esc(evalPasteVal)+'</textarea>';
-  h += '<div class="row"><button class="btn sub small" onclick="importEvalPaste()">貼り付けたJSONを読み込む</button></div></details>';
-  h += '<div class="status'+(evalStatus.indexOf("エラー")===0?" err":"")+'" id="evalStatus">'+esc(evalStatus)+'</div>';
-  if(empty){
-    h += '<div class="row load-empty-acts"><span class="note">まだ譜面がありません。上のCSV／JSONを読み込むか、主催者モードで譜面を取り込んでください。</span>'+
-      '<button class="btn small" onclick="showTutorial()">使い方を見る</button>'+
-      '<button class="btn sub small" onclick="setMode(\'org\')">主催者モードへ</button></div>';
-  }
-  h += '</div>';
-
-  h += '<h2>あなたについて</h2><div class="card">';
-  h += '<div class="row"><label>自分のチーム</label><select id="meTeam" onchange="onMeTeamChange(this.value)"'+dis+'>';
-  h += '<option value="">'+(empty?"（譜面を読み込むと選べます）":"（選択してください）")+'</option>';
-  teams().forEach(function(t){
-    h += '<option value="'+esc(t)+'"'+(t===me.team?" selected":"")+'>'+esc(t)+'</option>';
-  });
-  h += '</select>';
-  h += '<label>評価者名（大会名義）</label><input type="text" class="grow" placeholder="'+(empty?"譜面を読み込むと入力できます":"大会名義など")+'" value="'+esc(me.name)+
-       '" oninput="me.name=this.value.trim();saveMe()"'+dis+'></div>';
-  // 本名義は大会名義の下に置く。TJAnalyzer形式に変換するときの
-  // evaluator_name として使い、変換枠の本名義入力欄と連動する（初期値は空欄）
-  h += '<div class="row"><label for="tjName-me">本名義</label>'+
-       '<input type="text" class="grow" id="tjName-me" value="'+esc(tjNameVal)+
-       '" placeholder="空欄なら評価者名（大会名義）のまま" autocomplete="off" oninput="setTjName(this.value)"></div>';
-  h += '<div class="note" style="margin-top:6px">TJAnalyzer形式に変換するとき、evaluator_name（本名義）としてこの名前を使います。下の変換枠の本名義入力欄と連動し、入力値は保存されます。空欄のときは評価者名（大会名義）をそのまま使います。</div>';
-  h += '<div class="row"><label>自分の感想希望</label>'+switchHTML(me.request,"me.request=this.checked;saveMe();render()",empty);
-  h += '<span class="note">'+(empty?"譜面を読み込んだあとに設定できます。":"ONにすると、感想希望の譜面では感想が必須になります")+'</span></div></div>';
-
-  var targets = state.entries.filter(function(e){ return e.team!==me.team; });
-  var mine = myEvaluations();
-  var doneIds={}; mine.forEach(function(ev){ doneIds[ev.entryId]=1; });
-  var doneCount = targets.filter(function(e){ return doneIds[e.id]; }).length;
-
-  // 自分の統計
-  var scores=mine.map(function(ev){return ev.score;});
-  var avg=null, sd=null;
-  if(scores.length){
-    avg=scores.reduce(function(a,b){return a+b;},0)/scores.length;
-    var v=0; scores.forEach(function(s){v+=(s-avg)*(s-avg);}); sd=Math.sqrt(v/scores.length);
-  }
-  h += '<h2>あなたの評価状況</h2><div class="card"><div class="statgrid">';
-  h += '<div class="stat"><div class="v">'+doneCount+' / '+targets.length+'</div><div class="k">評価済み（残り '+(targets.length-doneCount)+'）</div></div>';
-  h += '<div class="stat"><div class="v">'+fmt(avg,1)+'</div><div class="k">自分の平均点</div></div>';
-  h += '<div class="stat"><div class="v">'+fmt(sd,1)+'</div><div class="k">標準偏差</div></div>';
-  h += '<div class="stat"><div class="v">'+(scores.length?Math.max.apply(null,scores):"—")+'</div><div class="k">最高点</div></div>';
-  h += '<div class="stat"><div class="v">'+(scores.length?Math.min.apply(null,scores):"—")+'</div><div class="k">最低点</div></div>';
-  h += '</div>';
-  // 点数分布（50点以下はひとまとめ、それより上は5点刻みで11区分）
-  var distRanges=["〜50点","51〜55点","56〜60点","61〜65点","66〜70点","71〜75点","76〜80点","81〜85点","86〜90点","91〜95点","96〜100点"];
-  var distLabels=["〜50","55","60","65","70","75","80","85","90","95","100"];
-  var buckets=[0,0,0,0,0,0,0,0,0,0,0];
-  scores.forEach(function(s){
-    var i = s<=50 ? 0 : Math.min(10, Math.ceil((s-50)/5));
-    buckets[i]++;
-  });
-  var maxB=Math.max.apply(null,buckets.concat([1]));
-  h += '<div class="distcap">点数分布（50点以下はひとまとめ、以降5点刻み）</div>';
-  var distTargets=buckets.map(function(b){ return Math.max(3,b/maxB*100); });
-  h += '<div class="distbar">'+buckets.map(function(b,i){
-    var startH=reducedMotion()?distTargets[i]:(prevDist?prevDist[i]:3);
-    return '<div data-h="'+distTargets[i]+'" style="height:'+startH+'%;transition-delay:'+(i*18)+'ms" title="'+distRanges[i]+': '+b+'件"></div>'; }).join("")+'</div>';
-  h += '<div class="distlabels">'+buckets.map(function(b,i){
-    return '<span title="'+distRanges[i]+'">'+distLabels[i]+'<br>'+b+'</span>'; }).join("")+'</div>';
-  h += '<div class="note" style="margin-top:10px">点数の目安: 良譜面は70点。全体の平均は65〜80点、最高点80〜89点／最低点50〜60点／平均70〜75点くらいが目安です。'+
-       (dupLimit()>0 ? '同じ点数は'+dupLimit()+'回まで使えます。'
-                     : '同じ点数は何回でも使えます（使用回数は数えて表示します）。')+
-       '50点未満は感想200文字以上が必須です。</div>';
-  h += '<div class="row" style="margin-top:12px"><button class="btn" onclick="exportSubmission()"'+dis+'>提出用ファイルを出力</button>';
-  h += '<button class="btn sub" onclick="copySubmission()"'+dis+'>提出JSONをコピー</button>';
-  h += '<span class="note">自分の評価だけを含むJSONを主催者に送ってください。ファイルが出力できない場合は「提出JSONをコピー」でコピーし、メモやメッセージに貼って送る／別端末の「JSONを貼り付けて読み込む」に貼って引き継げます</span>';
-  h += '<button class="btn sub" onclick="openFormList()"'+dis+'>フォーム入力用一覧へ</button></div></div>';
-
-  // 評価済み一覧（点数降順）: 曲名と点数だけを点数ごとにまとめ、被り数を表示。
-  // 絞り込み（すべて／お気に入りのみ／○点以上）は表示だけを絞り、
-  // 被り数は絞り込み前の全使用回数で数え続ける（×n は表示件数）。
-  if(mine.length){
-    var maxScore=Math.max.apply(null,scores);
-    var sorted=sortedScoredRows();
-    var dupCounts={};
-    sorted.forEach(function(ev){ dupCounts[ev.score]=(dupCounts[ev.score]||0)+1; });
-    var filtered=sorted.filter(matchesScoredFilter);
-    var filteredCounts={};
-    filtered.forEach(function(ev){
-      filteredCounts[ev.score]=(filteredCounts[ev.score]||0)+1; });
-    h += '<div class="scored-heading-row"><h2 class="scored-heading">評価済み一覧（点数降順）</h2>'+
-      (filtered.length
-        ? '<button type="button" class="scored-all-btn" onclick="setAllScoreGroups(true)">すべて開く</button>'+
-          '<button type="button" class="scored-all-btn" onclick="setAllScoreGroups(false)">すべて閉じる</button>'
-        : '')+
-      '</div><div class="card scored-card">';
-    // 絞り込みチップ＋件数＋画像保存
-    h += '<div class="scored-tools"><div class="filter-row" role="group" aria-label="評価済み一覧の絞り込み">';
-    h += '<button type="button" class="chip'+(scoredFilter.type==="all"?" on":"")+
-      '" id="scoredChipAll" aria-pressed="'+(scoredFilter.type==="all")+
-      '" onclick="setScoredFilter(\'all\')">すべて</button>';
-    h += '<button type="button" class="chip'+(scoredFilter.type==="fav"?" on":"")+
-      '" id="scoredChipFav" aria-pressed="'+(scoredFilter.type==="fav")+
-      '" onclick="setScoredFilter(\'fav\')"><span class="heart" aria-hidden="true">♥</span> お気に入りのみ</button>';
-    h += '<select class="chip-select'+(scoredFilter.type==="min"?" on":"")+
-      '" id="scoredMinSelect" aria-label="点数で絞り込み" onchange="setScoredMinFilter(this.value)">';
-    h += '<option value=""'+(scoredFilter.type!=="min"?" selected":"")+'>点数以上</option>';
-    [60,65,70,75,80,85,90].forEach(function(n){
-      h += '<option value="'+n+'"'+
-        (scoredFilter.type==="min"&&scoredFilter.min===n?" selected":"")+'>'+n+'点以上</option>';
-    });
-    h += '</select></div>';
-    h += '<div class="scored-actions"><span class="scored-count">'+
-      (scoredFilter.type==="all"
-        ? sorted.length+'件'
-        : filtered.length+'件 / 全'+sorted.length+'件')+'</span>'+
-      '<button type="button" class="btn small scored-image-btn" onclick="saveScoredImage()">画像で保存</button></div>';
-    h += '<div class="status" id="scoredImageStatus" aria-live="polite"></div></div>';
-    if(!filtered.length){
-      h += '<div class="scored-empty">'+
-        (scoredFilter.type==="fav" ? 'お気に入りの評価はまだありません。'
-         : scoredFilter.type==="min" ? scoredFilter.min+'点以上の評価はまだありません。'
-         : '表示できる評価がありません。')+
-        '<br>「すべて」を押すと全件表示に戻ります。</div>';
-    }
-    var prevScore=null;
-    filtered.forEach(function(ev){
-      var e=entryById(ev.entryId);
-      if(ev.score!==prevScore){
-        if(prevScore!==null) h += '</div></div>';
-        prevScore=ev.score;
-        var c=dupCounts[ev.score], limit=dupLimit();
-        var headCls = limit>0 && c>=limit ? " sg-full"
-          : (limit>0 && c===limit-1 ? " sg-warn" : "");
-        var limitText = limit<=0 ? "被り "+c+"回"
-          : c>=limit ? "被り "+c+" / "+limit+"・上限到達"
-          : c===limit-1 ? "被り "+c+" / "+limit+"・あと1回で上限"
-          : "被り "+c+" / "+limit+"・あと"+(limit-c)+"回使えます";
-        // 普段は見出しだけ。タップでその点数の曲一覧を開閉する
-        var isOpen=!!scoredOpen[ev.score];
-        h += '<div class="scoregroup'+(isOpen?' open':'')+'" id="scoregroup-'+ev.score+
-          '" data-score="'+ev.score+'">'+
-          '<button type="button" class="scoregroup-head'+headCls+'" id="scoregroup-head-'+ev.score+
-          '" aria-expanded="'+isOpen+'" aria-controls="scoregroup-body-'+ev.score+
-          '" onclick="toggleScoreGroup('+ev.score+')">'+
-          '<span class="sg-score">'+ev.score+'点</span>'+
-          '<span class="sg-count">×'+filteredCounts[ev.score]+'曲</span>'+
-          '<span class="sg-limit">・'+limitText+'</span>'+
-          '<span class="sg-chevron" aria-hidden="true">›</span></button>'+
-          '<div class="scoregroup-body'+(isOpen?'':' hidden')+'" id="scoregroup-body-'+ev.score+'">';
-      }
-      var cls=(ev.favorite?"fav ":"")+(ev.score===maxScore?"maxscore":"");
-      var editing = editingId===e.id;
-      h += '<div class="scorerow '+cls+'" id="scorerow-'+esc(e.id)+'" role="button" tabindex="0" aria-expanded="'+editing+'"'+
-        ' onclick="toggleEdit(\''+esc(e.id)+'\')"'+
-        ' onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleEdit(\''+esc(e.id)+'\')}">'+
-        '<span class="song" title="'+esc(e.song)+'">'+esc(e.song)+'</span>'+
-        (ev.favorite?'<span class="fav-mark" aria-label="お気に入り">♥</span>':'')+
-        '<span class="pts">'+ev.score+'点</span>'+
-        '<button class="btn sub small" onclick="event.stopPropagation();toggleEdit(\''+esc(e.id)+'\')">'+(editing?"閉じる":"修正")+'</button></div>';
-      if(editing){
-        var ed=editDraft||{score:String(ev.score),comment:ev.comment,favorite:ev.favorite};
-        var required=e.requestComment && me.request;
-        h += '<div class="editpanel" id="editpanel-'+esc(e.id)+'">';
-        h += '<div class="row"><b>'+esc(e.song)+'</b></div>';
-        h += evalControlsHTML(e,"edit-",ed.score,ed.favorite,ed.comment,required,
-               !!(ed.commentOpen||editCommentOpen),"");
-        h += '<div class="row" style="margin-top:10px"><button class="btn small" id="edit-save-'+esc(e.id)+'" onclick="saveEvaluation(\''+esc(e.id)+'\',\'edit-\')">修正を保存する</button>'+
-          '<button class="btn sub small" onclick="toggleEdit(\''+esc(e.id)+'\')">キャンセル</button>'+
-          '<span class="status" id="edit-st-'+esc(e.id)+'"></span></div>';
-        h += '</div>';
-      }
-    });
-    if(prevScore!==null) h += '</div></div>';
-    h += '<div class="note scored-note">点数ごとにまとめ、見出し（○点 ×n曲）をタップするとその点数の曲が開きます'+
-      (scoredFilter.type!=="all" ? '（絞り込み中は×n曲が表示件数、「被り」はその点数の全使用回数）' : '')+
-      (dupLimit()>0 ? '（上限までの残りも表示。あと1回で上限はオレンジ、上限到達は赤）' : '（点数かぶりの制限はありません）')+
-      '。赤字＝お気に入り、太字＝自分の最高点。曲の行をタップするとその場で点数・お気に入り・感想を修正できます。'+
-      '「画像で保存」は、閉じているグループも含め、今の絞り込み結果全体をPNG画像にします。</div></div>';
-  }
-
-  // 評価対象: 基本は検索枠だけ表示し、譜面リストは畳んでおく。
-  // 検索語を入力すると該当譜面（＋同じチームの他曲）が、「すべて表示」で
-  // 全譜面が出る。行自体は常にDOMに置き、表示/非表示だけ切り替えるので
-  // 入力途中の点数・感想・お気に入りは消えない（applyEvalSearch）。
-  h += '<h2>評価する譜面'+(me.team?'（自チーム「'+esc(me.team)+'」の譜面は除外）':'')+'</h2><div class="card">';
-  h += searchRowHTML("evalSearch",evalSearchVal,"onEvalSearch","eval","evalSearchCount",targets.length,empty);
-  h += '<div class="row eval-list-tools"><button type="button" class="btn sub small" id="evalListToggle"'+
-    ' aria-expanded="'+(evalListOpen||evalSearchVal?"true":"false")+'" aria-controls="evalEntryGrid"'+
-    ' onclick="toggleEvalList()"'+((empty||!targets.length)?" disabled":"")+'>'+
-    (evalListOpen?"一覧を閉じる":"すべて表示（"+targets.length+"件）")+'</button></div>';
-  if(empty){
-    h += '<div class="note" style="margin-top:10px">評価する譜面はまだありません。上の「TJAnalyzer評価用CSVとJSONを読み込む」枠で配布用CSV／JSONを読み込むか、主催者モードでスプレッドシートURLやCSVを取り込んでください。</div>';
-  }else if(!me.team || !me.name){
-    h += '<div class="note" style="margin-top:10px">まず自分のチームと評価者名を入力してください。</div>';
-  }
-  h += '<div class="note hidden" id="evalSearchEmpty" style="padding:14px 0 2px">検索に該当する譜面はありません。キーワードを変えてみてください。</div>';
-  h += '<div class="entry-grid" id="evalEntryGrid">';
-  targets.forEach(function(e){
-    var ev=myEvalFor(e.id);
-    var dr=drafts[e.id];
-    var required = e.requestComment && me.request;
-    h += '<div class="entry" id="entry-'+esc(e.id)+'">';
-    h += '<div><span class="song">'+esc(e.song)+'</span> '+
-      '<span class="badge sameteam hidden" id="eval-sameteam-'+esc(e.id)+'">同じチーム</span> '+
-      (ev?'<span class="badge done">評価済み '+ev.score+'点</span>':'')+'</div>';
-    h += '<div class="meta">'+esc(e.team)+' ／ '+esc(e.compName)+'</div>';
-    h += evalControlsHTML(e,"",dr?dr.score:(ev?ev.score:""),
-           dr?dr.favorite:(ev?ev.favorite:false),
-           dr?dr.comment:(ev?ev.comment:""),required,
-           !!((dr&&dr.commentOpen)||commentOpen[e.id]),
-           '<button class="btn small" id="save-'+esc(e.id)+'" onclick="saveEvaluation(\''+esc(e.id)+'\')">'+(ev?"更新":"保存")+'</button>');
-    h += '<div class="status eval-status" id="st-'+esc(e.id)+'"></div>';
-    h += '</div>';
-  });
-  h += '</div></div>';
-
-  // フォーム入力用一覧: 普段は見出しだけ表示し、見出しをタップすると開く
-  // （再タップで閉じる）。中身は譜面一覧の元の順（フォーム入力順）のまま、
-  // 評価済み一覧と同じ44px・1行表示。チーム名と感想の全文は
-  // 行タップで開く詳細パネルにしまう（コピーの内容・順序は従来通り）
-  h += '<div class="scored-heading-row"><h2 class="scored-heading" id="formList">'+
-    '<button type="button" class="section-toggle" id="formListToggle"'+
-    ' aria-expanded="'+formListOpen+'" aria-controls="formListCard" onclick="toggleFormList()">'+
-    '<span>フォーム入力用一覧</span>'+
-    '<span class="st-count">評価済み '+doneCount+'/'+targets.length+'件</span>'+
-    '<span class="sg-chevron" aria-hidden="true">›</span></button></h2></div>';
-  h += '<div class="card scored-card'+(formListOpen?'':' hidden')+'" id="formListCard">';
-  h += '<div class="scored-tools form-tools"><div class="scored-actions">'+
-    '<span class="scored-count">評価済み '+doneCount+'/'+targets.length+'件</span>'+
-    '<button class="btn small scored-image-btn" onclick="copyFormTSV()"'+dis+'>TSVコピー（全件）</button></div>';
-  h += '<div class="note form-note">'+(empty
-    ? '譜面を読み込むと、フォーム入力用の一覧がここに表示されます。'
-    : '譜面一覧の元の順（チーム順）。曲名・点数・お気に入り・感想のタブ区切り（見出し付き）で、フォームやスプレッドシートにそのまま貼り付けられます。行をタップするとチーム名と感想の全文が開き、各行の「コピー」でその行だけコピーできます。')+'</div>';
-  h += '<div class="status" id="formCopyStatus" aria-live="polite"></div></div>';
-  targets.forEach(function(e){
-    var ev=myEvalFor(e.id);
-    var comment=ev?ev.comment:"";
-    var open=!!formCommentOpen[e.id];
-    h += '<div class="form-entry">';
-    h += '<div class="form-row" id="form-row-'+esc(e.id)+'" role="button" tabindex="0"'+
-      ' aria-expanded="'+open+'" aria-controls="form-detail-'+esc(e.id)+'"'+
-      ' aria-label="'+esc(e.song)+(ev?' '+ev.score+'点':' 未評価')+
-      (ev&&ev.favorite?' お気に入り':'')+(comment?' 感想あり':'')+'"'+
-      ' onclick="toggleFormComment(\''+esc(e.id)+'\')"'+
-      ' onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleFormComment(\''+esc(e.id)+'\')}">'+
-      '<span class="form-song" title="'+esc(e.song)+'">'+esc(e.song)+'</span>'+
-      (comment?'<span class="form-comment-badge">感想</span>':'')+
-      '<span class="form-fav"'+(ev&&ev.favorite?' aria-label="お気に入り"':' aria-hidden="true"')+'>'+
-      (ev&&ev.favorite?'♥':'')+'</span>'+
-      (ev?'<span class="form-score">'+ev.score+'点</span>'
-         :'<span class="form-score none" aria-hidden="true">—</span>')+
-      '<button class="btn sub small" onclick="event.stopPropagation();copyFormRow(\''+esc(e.id)+'\')"'+
-      ' onkeydown="event.stopPropagation()">コピー</button></div>';
-    h += '<div class="form-detail'+(open?'':' hidden')+'" id="form-detail-'+esc(e.id)+'">'+
-      '<div class="form-team">'+esc(e.team)+' ／ '+esc(e.compName)+'</div>'+
-      (comment?'<div class="form-comment">'+esc(comment)+'</div>'
-              :'<div class="form-comment empty">'+(ev?'（感想なし）':'（未評価）')+'</div>')+
-      '</div>';
-    h += '</div>';
-  });
-  h += '</div>';
-
-  h += tjAnalyzerHTML("eval");
-
-  // リセットは誤操作防止のため、評価・出力の操作から離してページ末尾に置く
-  h += '<h2>リセット</h2><div class="card"><div class="row">';
-  h += '<button class="btn danger-soft small" onclick="resetMyEvaluations()"'+
-    (mine.length?'':' disabled')+'>自分の評価をリセット</button>';
-  h += '<span class="note">'+
-    (empty
-      ? '譜面を読み込んで評価すると、ここから自分の評価だけをリセットできるようになります。'
-      : !me.team || !me.name
-      ? '自分のチームと評価者名を設定すると、その評価だけをリセットできます。'
-      : mine.length
-        ? '「'+esc(me.name)+'」（'+esc(me.team)+'）の評価'+mine.length+
-          '件だけを削除します。譜面データ・大会設定・他の評価者の評価は残ります（押すと確認ダイアログが出ます）。'
-        : '「'+esc(me.name)+'」（'+esc(me.team)+'）の評価はまだないため、削除できるものはありません。')+
-    '</span></div>';
-  h += '<div class="row reset-row"><button class="btn danger-solid small" onclick="allReset()">オールリセット（初回状態に戻す）</button>';
-  h += '<span class="note">自分の評価だけでなく、譜面・大会設定・評価者設定・チュートリアルの表示済み状態まで、このブラウザに保存したこのアプリのデータを全部消して、モード選択画面から始まる初めて開いたときと同じ空状態に戻します（押すと確認ダイアログが出ます）</span></div></div>';
-
-  document.getElementById("evalView").innerHTML=h;
-  applyEvalSearch();
-  targets.forEach(function(e){ updateDup(e.id); });
-  if(editingId) updateDup(editingId,"edit-");
-  // 分布バーを直前の高さから新しい高さへアニメーション
-  var bars=document.querySelectorAll("#evalView .distbar div");
-  if(bars.length && !reducedMotion()){
-    void document.body.offsetHeight;
-    bars.forEach(function(bar){ bar.style.height=bar.getAttribute("data-h")+"%"; });
-  }
-  // 修正パネルを開いた直後だけ展開アニメーション（通常の再描画では動かさない）
-  if(pendingEditAnim && pendingEditAnim===editingId){
-    var panel=document.getElementById("editpanel-"+pendingEditAnim);
-    if(panel) animatePanel(panel, true, null, true);
-  }
-  pendingEditAnim=null;
-}
-function toggleEdit(entryId){
-  captureDrafts();
-  if(editingId===entryId){
-    var panel=document.getElementById("editpanel-"+entryId);
-    if(editClosingId===entryId){
-      // 折りたたみ中に再度タップされたら、その場から開き直す
-      editClosingId=null;
-      animatePanel(panel, true);
-      return;
-    }
-    if(panel && !reducedMotion()){
-      editClosingId=entryId;
-      animatePanel(panel, false, function(){
-        if(editClosingId!==entryId) return;
-        editClosingId=null; editingId=null; editDraft=null; editCommentOpen=false;
-        render();
-      });
-      return;
-    }
-    editingId=null; editDraft=null; editCommentOpen=false;
-  }else{
-    editClosingId=null;
-    editingId=entryId; editCommentOpen=false; pendingEditAnim=entryId;
-    var ev=myEvalFor(entryId);
-    if(ev) scoredOpen[ev.score]=true; // 修正する曲のグループは開いた状態にする
-    editDraft=ev?{score:String(ev.score),comment:ev.comment,favorite:ev.favorite,commentOpen:false}:null;
-  }
-  render();
-}
-function updateDup(entryId, prefix){
-  prefix=prefix||"";
-  var el=document.getElementById(prefix+"dup-"+entryId);
-  var input=document.getElementById(prefix+"score-"+entryId);
-  if(!el || !input) return;
-  var raw=input.value;
-  if(raw===""){ el.innerHTML=""; return; }
-  var score=Number(raw);
-  if(!isFinite(score) || Math.floor(score)!==score || score<0 || score>100){
-    el.innerHTML='<span class="err">0〜100の整数で入力してください</span>'; return;
-  }
-  var songs=[];
-  myEvaluations().forEach(function(ev){
-    if(ev.entryId!==entryId && ev.score===score){
-      var e=entryById(ev.entryId); songs.push(e?e.song:ev.entryId);
-    }
-  });
-  var n=songs.length, limit=dupLimit();
-  if(limit<=0){
-    // 制限なし: 回数だけ数えて表示し、警告は出さない
-    el.innerHTML='<span class="note">'+score+"点は現在 "+n+"回使用中</span>"+
-      (n?'<div class="note">使用中: '+esc(songs.join("、"))+'</div>':"");
-    return;
-  }
-  var label=score+"点は現在 "+n+" / "+limit+" 回使用中";
-  if(n>=limit){
-    el.innerHTML='<span class="err">'+label+"（上限到達・この点数は保存できません）</span>"+
-      '<div class="note">使用中: '+esc(songs.join("、"))+'</div>';
-  }else if(n===limit-1){
-    el.innerHTML='<span style="color:#FF9500;font-weight:600">'+label+"（あと1回で上限）</span>"+
-      (n?'<div class="note">使用中: '+esc(songs.join("、"))+'</div>':"");
-  }else{
-    el.innerHTML='<span class="note">'+label+"（あと"+(limit-n)+"回使えます）</span>"+
-      (n?'<div class="note">使用中: '+esc(songs.join("、"))+'</div>':"");
-  }
-}
-function openCompetitionEval(input){
-  var f=input.files[0];
-  if(!f){ showToast("ファイルが選択されていません", true); return; }
-  showToast("JSONを読み込んでいます…");
-  readFileText(f, function(t){
-    try{ if(!applyTJAnalyzerCSV(t, true)) applyCompetitionJSON(JSON.parse(t), true); }
-    catch(e){
-      evalStatus="エラー: JSONを読み込めませんでした（"+e.message+"）";
-      render(); showToast(evalStatus, true);
-    }
-  }, function(e){
-    evalStatus="エラー: ファイルを読めませんでした（"+e.message+"）。「JSONを貼り付けて読み込む」を使ってください";
-    render(); showToast(evalStatus, true);
-  });
-}
-function importEvalPaste(){
-  var t=(document.getElementById("evalPaste")||{}).value||"";
-  evalPasteVal=t;
-  if(!t.trim()){
-    evalStatus="エラー: 貼り付け欄が空です。JSONを貼り付けてから押してください";
-    render(); showToast(evalStatus, true); return;
-  }
-  try{
-    if(!applyTJAnalyzerCSV(t, true, function(){ evalPasteVal=""; }))
-      applyCompetitionJSON(JSON.parse(t), true, function(){ evalPasteVal=""; });
-  }catch(e){
-    evalStatus="エラー: JSONを読み込めませんでした（"+e.message+"）";
-    render(); showToast(evalStatus, true);
-  }
-}
-// 点数欄でEnterを押したら保存し、次の譜面の点数欄へ進む（PCのキーボード操作用）
-function scoreEnter(ev, entryId, prefix){
-  if(ev.key==="Enter"){ ev.preventDefault(); saveEvaluation(entryId, prefix||"", true); }
-}
-function saveEvaluation(entryId, prefix, fromKeyboard){
-  prefix=prefix||"";
-  var st=document.getElementById(prefix+"st-"+entryId);
-  function fail(msg){ st.innerHTML='<span class="err">'+esc(msg)+'</span>'; }
-  var entry=entryById(entryId);
-  if(!me.team || !me.name){ fail("自分のチームと評価者名を入力してください"); return; }
-  if(entry.team===me.team){ fail("自チームの譜面は評価できません"); return; }
-  var scoreRaw=document.getElementById(prefix+"score-"+entryId).value;
-  var score=Number(scoreRaw);
-  if(scoreRaw==="" || !isFinite(score) || Math.floor(score)!==score || score<0 || score>100){
-    fail("点数は0〜100の整数で入力してください"); return;
-  }
-  var comment=document.getElementById(prefix+"comment-"+entryId).value;
-  var favorite=favValue(document.getElementById(prefix+"fav-"+entryId));
-  if(score<50 && comment.length<200){
-    setCommentOpen(entryId,prefix,true);
-    document.getElementById(prefix+"comment-"+entryId).focus();
-    fail("50点未満は感想200文字以上が必須です（現在"+comment.length+"文字）"); return;
-  }
-  if(entry.requestComment && me.request && !comment.trim()){
-    setCommentOpen(entryId,prefix,true);
-    document.getElementById(prefix+"comment-"+entryId).focus();
-    fail("感想希望の譜面のため感想が必須です"); return;
-  }
-  var sameCount=0;
-  myEvaluations().forEach(function(ev){
-    if(ev.entryId!==entryId && ev.score===score) sameCount++; });
-  if(dupLimit()>0 && sameCount>=dupLimit()){
-    fail("同じ点数（"+score+"点）は"+dupLimit()+"回までしか使えません（既に"+sameCount+"回使用中）"); return;
-  }
-  var found=-1;
-  state.evaluations.forEach(function(ev,i){
-    if(ev.evaluator===me.name && ev.evaluatorTeam===me.team && ev.entryId===entryId) found=i; });
-  var rec={evaluator:me.name,evaluatorTeam:me.team,entryId:entryId,
-           score:score,comment:comment,favorite:favorite};
-  if(found>=0) state.evaluations[found]=rec; else state.evaluations.push(rec);
-  drafts[entryId]={score:String(score),comment:comment,favorite:favorite,
-                   commentOpen:!!commentOpen[entryId]};
-  ["","edit-"].forEach(function(pfx){
-    var s=document.getElementById(pfx+"score-"+entryId);
-    if(s) s.value=score;
-    var c=document.getElementById(pfx+"comment-"+entryId);
-    if(c) c.value=comment;
-    setFav(document.getElementById(pfx+"fav-"+entryId), favorite);
-    updateCommentMeta(entryId, pfx);
-  });
-  if(prefix==="edit-"){
-    editingId=null; editDraft=null; editClosingId=null;
-    scoredOpen[score]=true; // 点数を変えた場合も移動先のグループを開いて見えるようにする
-  }
-  setCommentOpen(entryId,prefix,false,false); // 直後に再描画するので畳むアニメーションは不要
-  save();
-  evalStatus="「"+entry.song+"」に"+score+"点を保存しました";
-  render();
-  // 再描画でフォーカスが消えないよう戻す。Enter保存時は次の譜面の点数欄へ進む
-  var focusEl=null;
-  if(prefix==="edit-"){
-    focusEl=document.getElementById("scorerow-"+entryId);
-  }else if(fromKeyboard){
-    var inputs=Array.prototype.slice.call(
-      document.querySelectorAll("#evalView .entry:not(.hidden) .score-input"));
-    var idx=-1;
-    inputs.forEach(function(el,i){ if(el.id==="score-"+entryId) idx=i; });
-    focusEl=inputs[idx+1]||inputs[idx]||null;
-  }else{
-    focusEl=document.getElementById("save-"+entryId);
-  }
-  if(focusEl){
-    focusEl.focus({preventScroll:!fromKeyboard});
-    if(fromKeyboard && focusEl.select) focusEl.select();
-  }
-}
-// 読み込み枠の開閉（譜面が読み込み済みのときだけ見出しボタンが出る）。
-// 再描画せずカードだけ開閉するので、スクロール位置や貼り付け欄の
-// 入力途中の内容は保たれる。
-function toggleLoadCard(){
-  loadCardOpen=!loadCardOpen;
-  var btn=document.getElementById("loadCardToggle");
-  if(btn) btn.setAttribute("aria-expanded", loadCardOpen?"true":"false");
-  animatePanel(document.getElementById("loadCard"), loadCardOpen);
-}
-// フォーム入力用一覧の開閉。再描画せずカードだけ開閉するので、
-// スクロール位置や各行の詳細パネルの開閉状態は保たれる。
-function toggleFormList(){
-  formListOpen=!formListOpen;
-  var btn=document.getElementById("formListToggle");
-  if(btn) btn.setAttribute("aria-expanded", formListOpen?"true":"false");
-  animatePanel(document.getElementById("formListCard"), formListOpen);
-}
-// 「フォーム入力用一覧へ」ボタン用: 畳んでいたら開いてから見出しへ移動する
-function openFormList(){
-  if(!formListOpen) toggleFormList();
-  var el=document.getElementById("formList");
-  if(el) el.scrollIntoView({behavior:reducedMotion()?"auto":"smooth"});
-}
-function toggleFormComment(entryId){
-  formCommentOpen[entryId]=!formCommentOpen[entryId];
-  var open=!!formCommentOpen[entryId];
-  var row=document.getElementById("form-row-"+entryId);
-  if(row) row.setAttribute("aria-expanded",open?"true":"false");
-  // 再描画せず詳細パネルだけ開閉する（スクロール位置や入力途中の内容を保つ）
-  animatePanel(document.getElementById("form-detail-"+entryId), open);
-}
-function tsvCell(v){ return String(v==null?"":v).replace(/[\t\r\n]+/g," "); }
-function formRowTSV(e){
-  var ev=myEvalFor(e.id);
-  return [e.song, ev?ev.score:"", (ev&&ev.favorite)?"○":"", ev?ev.comment:""]
-    .map(tsvCell).join("\t");
-}
-function copyText(text, doneMsg){
-  var st=document.getElementById("formCopyStatus");
-  copyToClipboard(text, function(){
-    if(st) st.textContent=doneMsg;
-    showToast(doneMsg);
-  }, function(){
-    // コピーできない環境では全文モーダルを出して手動コピーできるようにする
-    if(st) st.innerHTML='<span class="err">自動コピーできませんでした。表示された全文を長押しでコピーしてください</span>';
-    showTextModal("コピーする内容", text,
-      "自動コピーできませんでした。下の欄を長押しして「全選択」→「コピー」してください。", false);
-  });
-}
-function copyFormTSV(){
-  var targets=state.entries.filter(function(e){ return e.team!==me.team; });
-  var lines=[["曲名","点数","お気に入り","感想"].join("\t")];
-  targets.forEach(function(e){ lines.push(formRowTSV(e)); });
-  copyText(lines.join("\n"), "TSVをコピーしました（"+targets.length+"件）");
-}
-function copyFormRow(entryId){
-  var e=entryById(entryId); if(!e) return;
-  copyText(formRowTSV(e), "「"+e.song+"」の行をコピーしました");
-}
-function submissionData(){
-  return {name:state.name,duplicateLimit:dupLimit(),entries:state.entries,
-          evaluations:myEvaluations()};
-}
-function checkMeForExport(){
-  if(!me.team || !me.name){
-    setStatusText("eval", "エラー: 自分のチームと評価者名を入力してください");
-    showToast("自分のチームと評価者名を入力してください（「あなたについて」）", true);
-    window.scrollTo({top:0, behavior:reducedMotion()?"auto":"smooth"});
-    return false;
-  }
-  return true;
-}
-function exportSubmission(){
-  if(!checkMeForExport()) return;
-  var d=submissionData();
-  downloadWithFeedback(
-    sanitizeFile(state.name)+"_"+sanitizeFile(me.team)+"_"+sanitizeFile(me.name)+".json",
-    JSON.stringify(d,null,2), "application/json", "eval");
-  if(!d.evaluations.length)
-    showToast("注意: あなたの評価はまだ0件です（空の提出JSONを出力しました）", true);
-}
-function copySubmission(){
-  if(!checkMeForExport()) return;
-  var d=submissionData();
-  showTextModal("提出用JSON（"+me.name+"／"+me.team+"・評価"+d.evaluations.length+"件）",
-    JSON.stringify(d,null,2),
-    (d.evaluations.length
-      ? "コピーして主催者に送るか、別端末（ホーム画面アプリ等）の評価者モード「JSONを貼り付けて読み込む」に貼ると、評価がそのまま引き継がれます。"
-      : "注意: あなたの評価はまだ0件です。点数を保存してからコピーしてください。"),
-    true);
-}
-
-// ---- 評価済み一覧の絞り込みと画像保存 ----
-// 一覧表示と画像で同じ並び・同じ絞り込みを使うため、行の取得を共通化する。
-function sortedScoredRows(){
-  return myEvaluations()
-    .filter(function(ev){ return !!entryById(ev.entryId); })
-    .sort(function(a,b){ return b.score-a.score; });
-}
-function matchesScoredFilter(ev){
-  if(scoredFilter.type==="fav") return !!ev.favorite;
-  if(scoredFilter.type==="min") return ev.score>=scoredFilter.min;
-  return true;
-}
-function scoredFilterLabel(){
-  if(scoredFilter.type==="fav") return "お気に入りのみ";
-  if(scoredFilter.type==="min") return scoredFilter.min+"点以上";
-  return "すべて";
-}
-function rerenderScored(focusId){
-  var y=window.scrollY||window.pageYOffset||0;
-  render();
-  window.scrollTo(0,y);
-  var el=focusId?document.getElementById(focusId):null;
-  if(el&&el.focus){
-    try{ el.focus({preventScroll:true}); }catch(e){ el.focus(); }
-  }
-}
-function setScoredFilter(type){
-  if(scoredFilter.type!==type) scoredOpen={}; // 絞り込み切替時は閉じた状態に戻す
-  scoredFilter.type=type;
-  rerenderScored(type==="fav"?"scoredChipFav":"scoredChipAll");
-}
-function setScoredMinFilter(v){
-  var n=parseInt(v,10);
-  if(!isFinite(n)) return;
-  if(scoredFilter.type!=="min"||scoredFilter.min!==n) scoredOpen={};
-  scoredFilter={type:"min",min:n};
-  rerenderScored("scoredMinSelect");
-}
-// 点数グループの開閉。再描画せずその場で高さアニメーションするので、
-// 開いている修正パネルの入力途中やスクロール位置が消えない。
-function applyScoreGroupOpen(group, open){
-  group.classList.toggle("open", open);
-  var head=group.querySelector(".scoregroup-head");
-  if(head) head.setAttribute("aria-expanded", open?"true":"false");
-  animatePanel(group.querySelector(".scoregroup-body"), open);
-}
-function toggleScoreGroup(score){
-  var open=!scoredOpen[score];
-  if(open) scoredOpen[score]=true; else delete scoredOpen[score];
-  var group=document.getElementById("scoregroup-"+score);
-  if(group) applyScoreGroupOpen(group, open);
-}
-function setAllScoreGroups(open){
-  if(open){
-    sortedScoredRows().filter(matchesScoredFilter).forEach(function(ev){
-      scoredOpen[ev.score]=true; });
-  }else{
-    scoredOpen={};
-  }
-  document.querySelectorAll(".scoregroup").forEach(function(group){
-    // 既にその状態のグループは動かさない（開閉アニメーション中もそのまま続く）
-    if(group.classList.contains("open")!==open) applyScoreGroupOpen(group, open);
-  });
-}
-function setScoredImageStatus(msg,isErr){
-  var el=document.getElementById("scoredImageStatus");
-  if(el){
-    el.textContent=msg;
-    el.className="status"+(isErr?" err":"");
-  }
-}
-// canvas用: 幅に収まらない文字列を「…」で省略する（絵文字を割らない）
-function canvasTruncate(ctx,text,maxW){
-  text=String(text==null?"":text);
-  if(ctx.measureText(text).width<=maxW) return text;
-  var chars=Array.from(text);
-  while(chars.length && ctx.measureText(chars.join("")+"…").width>maxW)
-    chars.pop();
-  return chars.join("")+"…";
-}
-function canvasRoundRect(ctx,x,y,w,h,r){
-  ctx.beginPath();
-  ctx.moveTo(x+r,y);
-  ctx.lineTo(x+w-r,y); ctx.arcTo(x+w,y,x+w,y+r,r);
-  ctx.lineTo(x+w,y+h-r); ctx.arcTo(x+w,y+h,x+w-r,y+h,r);
-  ctx.lineTo(x+r,y+h); ctx.arcTo(x,y+h,x,y+h-r,r);
-  ctx.lineTo(x,y+r); ctx.arcTo(x,y,x+r,y,r);
-  ctx.closePath();
-}
-// 絞り込み結果を幅1080pxのPNG用canvasに描く（外部ライブラリなし）。
-// 明るい背景で固定し、共有・印刷でも読みやすくする。
-function drawScoredImage(rows,totalCount){
-  var W=1080,PAD=64,CW=W-PAD*2;
-  var FONT='-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Segoe UI",sans-serif';
-  var now=new Date();
-  var dateText=now.getFullYear()+"年"+(now.getMonth()+1)+"月"+now.getDate()+"日";
-  var sum=0,favCount=0,maxScore=null;
-  rows.forEach(function(ev){
-    sum+=ev.score;
-    if(ev.favorite) favCount++;
-    if(maxScore===null||ev.score>maxScore) maxScore=ev.score;
-  });
-  var avg=rows.length?sum/rows.length:null;
-  // 全使用回数（被り）は絞り込み前で数える
-  var dupCounts={};
-  sortedScoredRows().forEach(function(ev){
-    dupCounts[ev.score]=(dupCounts[ev.score]||0)+1; });
-  // 点数ごとにグループ化（rowsは点数降順）
-  var groups=[],cur=null;
-  rows.forEach(function(ev){
-    if(!cur||cur.score!==ev.score){
-      cur={score:ev.score,rows:[],dup:dupCounts[ev.score]||0};
-      groups.push(cur);
-    }
-    cur.rows.push(ev);
-  });
-  var ROW_H=66,GROUP_H=74,GROUP_GAP=26;
-  var headerH=64+72+48+52+30;   // 大会名＋評価者/日付＋条件＋余白
-  var bodyH=0;
-  groups.forEach(function(g,i){
-    bodyH+=(i?GROUP_GAP:0)+GROUP_H+g.rows.length*ROW_H;
-  });
-  var footerH=44+52+64;         // 区切り＋統計＋下余白
-  var H=Math.max(640,headerH+bodyH+footerH);
-  var canvas=document.createElement("canvas");
-  canvas.width=W; canvas.height=H;
-  var ctx=canvas.getContext("2d");
-  ctx.fillStyle="#FFFFFF"; ctx.fillRect(0,0,W,H);
-  ctx.fillStyle="#007AFF"; ctx.fillRect(0,0,W,10);
-  ctx.textBaseline="top";
-  var y=64;
-  // 大会名
-  ctx.fillStyle="#000000"; ctx.font="800 56px "+FONT; ctx.textAlign="left";
-  ctx.fillText(canvasTruncate(ctx,state.name||"大会",CW),PAD,y);
-  y+=72;
-  // 評価者名（チーム）・日付（1行目）と絞り込み条件・件数（2行目）。
-  // 1行に詰めると日付が省略されてしまうため分ける。
-  var who=(me.name||"評価者")+(me.team?"（"+me.team+"）":"");
-  ctx.fillStyle="#6E6E73"; ctx.font="600 33px "+FONT;
-  ctx.fillText(canvasTruncate(ctx,who+"　／　"+dateText,CW),PAD,y);
-  y+=48;
-  ctx.fillStyle="#007AFF"; ctx.font="700 33px "+FONT;
-  ctx.fillText(canvasTruncate(ctx,
-    scoredFilterLabel()+"（"+rows.length+"件）・点数降順",CW),PAD,y);
-  y+=52;
-  ctx.fillStyle="#E5E5EA"; ctx.fillRect(PAD,y+14,CW,2);
-  y+=30;
-  // 点数グループと行（点数 曲名 ♥）
-  groups.forEach(function(g,gi){
-    if(gi) y+=GROUP_GAP;
-    ctx.fillStyle="#007AFF";
-    canvasRoundRect(ctx,PAD,y+14,9,42,4); ctx.fill();
-    ctx.textAlign="left";
-    ctx.fillStyle="#000000"; ctx.font="800 42px "+FONT;
-    var head=g.score+"点";
-    ctx.fillText(head,PAD+26,y+8);
-    var hx=PAD+26+ctx.measureText(head).width+16;
-    ctx.fillStyle="#8A8A8E"; ctx.font="700 33px "+FONT;
-    var cnt="×"+g.rows.length+
-      (g.dup!==g.rows.length?"（被り "+g.dup+"回）":"");
-    ctx.fillText(cnt,hx,y+16);
-    y+=GROUP_H;
-    g.rows.forEach(function(ev,ri){
-      var e=entryById(ev.entryId);
-      var song=e?e.song:"";
-      // 点数（右揃え）
-      ctx.textAlign="right";
-      ctx.fillStyle="#000000"; ctx.font="800 38px "+FONT;
-      ctx.fillText(String(ev.score),PAD+122,y+9);
-      // 曲名（お気に入りは赤、最高点は太字、長ければ省略）
-      ctx.textAlign="left";
-      ctx.fillStyle=ev.favorite?"#D92D20":"#1C1C1E";
-      ctx.font=(ev.score===maxScore?"800 ":"600 ")+"38px "+FONT;
-      ctx.fillText(canvasTruncate(ctx,song,CW-150-64),PAD+150,y+9);
-      // お気に入り
-      if(ev.favorite){
-        ctx.textAlign="center";
-        ctx.fillStyle="#FF3B30"; ctx.font="400 46px "+FONT;
-        ctx.fillText("♥",W-PAD-26,y+4);
-      }
-      y+=ROW_H;
-      if(ri<g.rows.length-1){
-        ctx.fillStyle="#EDEDF0"; ctx.fillRect(PAD+26,y-1,CW-26,2);
-      }
-    });
-  });
-  // フッター: 件数・平均など
-  y+=22;
-  ctx.fillStyle="#E5E5EA"; ctx.fillRect(PAD,y,CW,2);
-  y+=22;
-  var foot=rows.length+"件（全"+totalCount+"件）・平均"+
-    (avg===null?"—":avg.toFixed(1))+"点・お気に入り"+favCount+
-    "件・最高"+(maxScore===null?"—":maxScore)+"点";
-  ctx.textAlign="left";
-  ctx.fillStyle="#48484A"; ctx.font="700 29px "+FONT;
-  ctx.fillText(canvasTruncate(ctx,foot,CW),PAD,y);
-  return canvas;
-}
-function dataUrlToBlob(dataUrl){
-  var parts=dataUrl.split(",");
-  var mime=(parts[0].match(/:(.*?);/)||[])[1]||"image/png";
-  var bin=atob(parts[1]||"");
-  var bytes=new Uint8Array(bin.length);
-  for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
-  return new Blob([bytes],{type:mime});
-}
-// 画像モーダル: 長押し保存を主経路にし、共有／ダウンロードも試せるようにする。
-// iOSのホーム画面アプリ等ではダウンロードが無反応になることがあるため、
-// ボタンを押したら必ずステータス／トーストで反応を返す。
-function showScoredImageModal(dataUrl,blob,filename,rowsCount){
-  var root=document.getElementById("modalRoot");
-  var file=null,canShare=false;
-  try{
-    if(blob&&typeof File==="function"){
-      file=new File([blob],filename,{type:"image/png"});
-      canShare=!!(navigator.canShare&&navigator.share&&
-        navigator.canShare({files:[file]}));
-    }
-  }catch(e){ file=null; canShare=false; }
-  root.innerHTML='<div class="modal-back"><div class="modal image-modal" role="dialog" aria-modal="true" aria-label="評価済み一覧の画像">'+
-    '<h3>評価済み一覧の画像</h3>'+
-    '<div class="note modal-note"></div>'+
-    '<div class="image-preview"><img id="scoredImagePreview" alt=""></div>'+
-    '<div class="status" id="imageModalStatus" aria-live="polite"></div>'+
-    '<div class="acts'+(canShare?"":" two")+'" style="margin-top:10px">'+
-    (canShare?'<button class="btn" id="imageShare">共有する</button>':"")+
-    '<button class="btn '+(canShare?"sub":"")+'" id="imageDownload">ダウンロード</button>'+
-    '<button class="btn sub" id="imageClose">閉じる</button></div></div></div>';
-  root.querySelector(".modal-note").textContent=
-    scoredFilterLabel()+"・"+rowsCount+"件の画像です。"+
-    "画像を長押しすると「写真に保存」できます。"+
-    "うまくいかない場合は"+(canShare?"「共有する」や":"")+
-    "「ダウンロード」も試してください。";
-  var img=document.getElementById("scoredImagePreview");
-  img.src=dataUrl;
-  img.alt="評価済み一覧の画像（"+scoredFilterLabel()+"・"+rowsCount+"件）";
-  var back=root.querySelector(".modal-back"),closing=false;
-  function onKey(ev){ if(ev.key==="Escape") close(); }
-  document.addEventListener("keydown",onKey);
-  function close(){
-    if(closing) return;
-    closing=true;
-    document.removeEventListener("keydown",onKey);
-    if(reducedMotion()){ root.innerHTML=""; return; }
-    back.classList.add("closing");
-    setTimeout(function(){ root.innerHTML=""; },180);
-  }
-  function setModalStatus(msg,isErr){
-    var st=document.getElementById("imageModalStatus");
-    if(st){ st.textContent=msg; st.className="status"+(isErr?" err":""); }
-  }
-  if(canShare){
-    document.getElementById("imageShare").onclick=function(){
-      setModalStatus("共有画面を開いています…");
-      try{
-        navigator.share({files:[file],
-          title:(state.name||"大会")+" 評価済み一覧（"+scoredFilterLabel()+"）"})
-        .then(function(){ setModalStatus("共有しました"); })
-        .catch(function(err){
-          if(err&&err.name==="AbortError")
-            setModalStatus("共有をキャンセルしました。画像の長押しでも保存できます");
-          else{
-            setModalStatus("共有できませんでした。画像を長押しして「写真に保存」してください",true);
-            showToast("共有できませんでした。画像を長押しで保存してください",true);
-          }
-        });
-      }catch(e){
-        setModalStatus("共有できませんでした。画像を長押しして「写真に保存」してください",true);
-        showToast("共有できませんでした。画像を長押しで保存してください",true);
-      }
-    };
-  }
-  document.getElementById("imageDownload").onclick=function(){
-    var ok=false,url=null;
-    try{
-      var a=document.createElement("a");
-      url=blob?URL.createObjectURL(blob):dataUrl;
-      a.href=url; a.download=filename;
-      document.body.appendChild(a); a.click(); a.remove();
-      ok=true;
-    }catch(e){ ok=false; }
-    if(url&&blob) setTimeout(function(){ URL.revokeObjectURL(url); },4000);
-    if(ok){
-      setModalStatus("ダウンロードを開始しました。保存できない場合は、画像を長押しして「写真に保存」してください");
-      showToast("画像のダウンロードを開始しました");
-    }else{
-      setModalStatus("ダウンロードできませんでした。画像を長押しして「写真に保存」してください",true);
-      showToast("ダウンロードできませんでした。画像を長押しで保存してください",true);
-    }
-  };
-  document.getElementById("imageClose").onclick=close;
-  back.onclick=function(ev){ if(ev.target===this) close(); };
-  setModalStatus("画像を長押しすると保存できます");
-}
-function saveScoredImage(){
-  var all=sortedScoredRows();
-  var rows=all.filter(matchesScoredFilter);
-  if(!rows.length){
-    var msg="表示中の評価が0件のため、画像を作成できません。絞り込みを変えてください";
-    setScoredImageStatus(msg,true);
-    showToast(msg,true);
-    return;
-  }
-  try{
-    var canvas=drawScoredImage(rows,all.length);
-    var dataUrl=canvas.toDataURL("image/png");
-    var blob=null;
-    try{ blob=dataUrlToBlob(dataUrl); }catch(e){ blob=null; }
-    var now=new Date();
-    var stamp=now.getFullYear()+
-      ("0"+(now.getMonth()+1)).slice(-2)+("0"+now.getDate()).slice(-2);
-    var filename=sanitizeFile(state.name)+"_評価済み_"+
-      sanitizeFile(scoredFilterLabel())+"_"+stamp+".png";
-    setScoredImageStatus("画像を作成しました（"+scoredFilterLabel()+"・"+
-      rows.length+"件）。表示された画像を長押しすると保存できます");
-    showScoredImageModal(dataUrl,blob,filename,rows.length);
-  }catch(e){
-    var emsg="エラー: 画像を作成できませんでした。もう一度お試しください";
-    setScoredImageStatus(emsg,true);
-    showToast(emsg,true);
-  }
-}
-init();
-</script>
-</body>
-</html>
+    var 
