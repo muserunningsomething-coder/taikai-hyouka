@@ -489,11 +489,13 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){
 function fmt(x,d){ if(x==null||isNaN(x)) return "—"; return x.toFixed(d==null?2:d); }
 function teams(){ var seen={},out=[]; state.entries.forEach(function(e){ if(!seen[e.team]){seen[e.team]=1;out.push(e.team);} }); return out; }
 function entryById(id){ for(var i=0;i<state.entries.length;i++) if(state.entries[i].id===id) return state.entries[i]; return null; }
-// 点数かぶりの上限。0（または未設定）= 制限なしで、使用回数のカウント表示だけ続ける。
-// 上限が効くのは主催者設定で上限を入れた場合のみ。
+// 点数かぶりの上限はデータごとに尊重する: 0 = そのデータは制限なし、
+// 正の数 = 同じ点数はその回数まで。値がない／不正な場合だけ既定の5回。
+// 制限の有無にかかわらず使用回数は数えて表示し、警告・保存ブロックは上限があるときだけ。
 function dupLimit(){
-  var n=state?parseInt(state.duplicateLimit,10):0;
-  return (isFinite(n)&&n>0)?n:0;
+  if(!state) return 5;
+  var n=parseInt(state.duplicateLimit,10);
+  return (isFinite(n)&&n>=0)?n:5;
 }
 function save(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(e){} }
 function saveMe(){ try{ localStorage.setItem(LS_ME, JSON.stringify(me)); }catch(e){} }
@@ -802,5 +804,4 @@ function applyEvalSearch(){
     el.classList.toggle("hidden",!info.show);
     el.classList.toggle("team-mate",mate);
     var badge=document.getElementById("eval-sameteam-"+e.id);
-    if(badge) badge.classList.toggle("hidden",!mate);
-    el.style.borderBottom="";
+    if(badge) badge.classList
