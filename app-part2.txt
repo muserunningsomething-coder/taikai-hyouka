@@ -1,5 +1,4 @@
-込む</button></div>';
-  h += '<div class="row"><label>CSV / TSVファイル</label><input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" onclick="this.value=\'\'" onchange="importFromFile(this)"></div>';
+="importFromFile(this)"></div>';
   h += '<details><summary>テキストを貼り付けて取り込む</summary>';
   h += '<textarea id="pasteText" placeholder="スプレッドシートの表をコピーして貼り付け（タブ区切り）／CSV貼り付け" oninput="pasteVal=this.value">'+esc(pasteVal)+'</textarea>';
   h += '<div class="row"><button class="btn sub small" onclick="importFromPaste()">貼り付けを取り込む</button></div></details>';
@@ -420,6 +419,8 @@ function copyCommentsCSV(){
 // （format_version 0.3）のCSVに変換する。評価者ごとに全譜面分の行を作り、
 // 未評価の譜面は score 空欄・favorite FALSE・comment 空欄にする。
 // 変換は読み取り専用で、現在のデータには影響しない。
+// 列対応: team_name にはチーム名だけ、song_title には曲名だけを入れる
+// （サブタイトル・作曲者は付け足さない）。
 // 出力は UTF-8 BOM付き・全フィールド引用符囲み・改行CRLF
 // （BOMはダウンロード時に付け、コピー用テキストには付けない）。
 var TJ_HEADER=["format_version","tournament_id","tournament_name","team_mode",
@@ -513,7 +514,7 @@ function tjResultHTML(){
 function tjAnalyzerHTML(which){
   var empty=isEmpty();
   var h='<h2 style="text-transform:none">TJAnalyzer形式に変換</h2><div class="card">';
-  h+='<div class="note">このアプリのJSON（配布用・提出・全データ）を、TJAnalyzer形式（format_version 0.3）のCSVに変換します。評価者ごとに全譜面分の行を作り、未評価の譜面は点数空欄になります。変換しても現在のデータは変わりません。</div>';
+  h+='<div class="note">このアプリのJSON（配布用・提出・全データ）を、TJAnalyzer形式（format_version 0.3）のCSVに変換します。team_name にはチーム名、song_title には曲名だけを入れます（サブタイトル・作曲者は付け足しません）。評価者ごとに全譜面分の行を作り、未評価の譜面は点数空欄になります。変換しても現在のデータは変わりません。</div>';
   h+='<div class="row" style="margin-top:10px"><label for="tjName-'+which+'">本名義（評価者名）</label>'+
      '<input type="text" class="grow" id="tjName-'+which+'" value="'+esc(tjNameVal)+'" placeholder="空欄ならJSONの評価者名" autocomplete="off" oninput="setTjName(this.value)"></div>';
   h+='<div class="note">変換CSVの evaluator_name（本名義）をこの名前で上書きします。複数評価者がいる場合は全行この名前になります。空欄にするとJSONの評価者名をそのまま使います。入力値は保存され、次回も残ります。</div>';
@@ -621,6 +622,9 @@ function copyTJ(){
 // 配布用CSV（format_version 0.3、evaluator_name以降の列がない21列）と
 // 提出／途中保存CSV（31列、score等あり）の両方を、このアプリのデータ
 // （大会名・譜面・点数かぶり上限・評価）に変換して反映する。
+// 列対応: チーム名は team_name 列、曲名は song_title 列の値をそのまま使う。
+// サブタイトルはなし（曲名に作曲者や副題を付け足さず、song_title の値だけを
+// 曲名として表示・保存する。artist は空欄にする）。
 // TJAnalyzer形式でないテキストには null を返し、呼び出し側が従来の
 // JSON／スプレッドシート取り込みに回せるようにする。形式らしいのに
 // 必要な列がない・点数が数値でない場合はエラーにする。
@@ -1108,7 +1112,7 @@ function renderEval(){
   // 配布されたTJAnalyzer評価用CSVの読み込み枠。配布用（評価なし）も
   // 提出／途中保存（点数入り）も同じ入口で読み込める
   h += '<h2 style="text-transform:none">TJAnalyzer評価用CSVを読み込む</h2><div class="card">';
-  h += '<div class="note">主催者から配布されたTJAnalyzer評価用CSVを読み込むと、大会名・譜面・点数かぶり上限が反映されます。点数が入っている提出／途中保存CSVでは、その評価（点数・お気に入り・感想）も取り込まれます。読み込むと現在のデータは置き換わります（現在の評価が消える場合は確認ダイアログが出ます）。</div>';
+  h += '<div class="note">主催者から配布されたTJAnalyzer評価用CSVを読み込むと、大会名・譜面・点数かぶり上限が反映されます。チーム名は team_name 列、曲名は song_title 列の値をそのまま使います（サブタイトルはなし。曲名に作曲者や副題は付け足しません）。点数が入っている提出／途中保存CSVでは、その評価（点数・お気に入り・感想）も取り込まれます。読み込むと現在のデータは置き換わります（現在の評価が消える場合は確認ダイアログが出ます）。</div>';
   h += '<div class="row" style="margin-top:10px"><label>評価用CSVファイル</label>'+
        '<input type="file" accept=".csv,.txt,text/csv,text/plain" onclick="this.value=\'\'" onchange="importTJCSVFile(this)"></div>';
   h += '<details><summary>CSVを貼り付けて読み込む（ファイルが開けないとき）</summary>';
