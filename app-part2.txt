@@ -1,4 +1,66 @@
-ist"),compName:get(row,"compName"),
+on class="btn sub small" onclick="setMode(\'eval\')">評価者モードへ</button>'
+    : '<button class="btn sub small" onclick="setMode(\'org\')">主催者モードへ</button>';
+  return '<div class="card empty-guide"><div class="mark" aria-hidden="true">♪</div><div>'+
+    '<h3>まだ譜面がありません</h3>'+
+    '<p>主催者モードでスプレッドシートURLやCSVを取り込むか、評価者モードで配布用JSONを読み込んでください。読み込むと、ここに譜面が表示されます。</p>'+
+    '<div class="acts"><button class="btn small" onclick="showTutorial()">使い方を見る</button>'+other+'</div>'+
+    '</div></div>';
+}
+function truthy(s){
+  s=String(s||"").trim().toLowerCase();
+  return ["○","◯","有","あり","希望","true","1","yes","y","✓","✔","〇","on"].indexOf(s)>=0;
+}
+function parseCSVRows(text, delim){
+  var rows=[], row=[], cell="", inQ=false;
+  for(var i=0;i<text.length;i++){
+    var c=text[i];
+    if(inQ){
+      if(c==='"'){ if(text[i+1]==='"'){ cell+='"'; i++; } else inQ=false; }
+      else cell+=c;
+    }else if(c==='"' && cell===""){ inQ=true; }
+    else if(c===delim){ row.push(cell); cell=""; }
+    else if(c==="\n"){ row.push(cell); rows.push(row); row=[]; cell=""; }
+    else if(c!=="\r"){ cell+=c; }
+  }
+  if(cell!==""||row.length){ row.push(cell); rows.push(row); }
+  return rows;
+}
+function parseSheet(text){
+  text=String(text||"").replace(/^\ufeff/,"");
+  if(!text.trim()) throw new Error("データが空です");
+  var delim=",";
+  text.split("\n").slice(0,10).forEach(function(line){ if(line.indexOf("\t")>=0) delim="\t"; });
+  var rows=parseCSVRows(text, delim);
+  var headerIdx=-1, col={};
+  for(var i=0;i<rows.length;i++){
+    var m={};
+    rows[i].forEach(function(cell,j){
+      var h=String(cell).trim();
+      if(["No.","No","番号","チームNo","チームNo."].indexOf(h)>=0 || /No\.$/.test(h)) m.teamNo=j;
+      else if(h==="チーム名"||h==="チーム") m.team=j;
+      else if(["曲名","TITLE","タイトル","曲"].indexOf(h)>=0) m.song=j;
+      else if(["作曲者名","作曲者","アーティスト名","アーティスト","SUBTITLE"].indexOf(h)>=0) m.artist=j;
+      else if(h==="大会名義") m.compName=j;
+      else if(h==="本名義") m.realName=j;
+      else if(h==="意気込み") m.intention=j;
+      else if(h==="感想希望") m.request=j;
+    });
+    if(m.song!=null){ headerIdx=i; col=m; break; }
+  }
+  var start=0;
+  if(headerIdx>=0) start=headerIdx+1;
+  else col={teamNo:0,team:1,song:3,artist:4,compName:5,intention:6};
+  function get(row,key){ var j=col[key]; return (j==null||j>=row.length)?"":String(row[j]).trim(); }
+  var entries=[], lastNo="", lastTeam="";
+  rows.slice(start).forEach(function(row){
+    var song=get(row,"song");
+    if(!song) return;
+    var no=get(row,"teamNo"); if(no) lastNo=no;
+    var team=get(row,"team")||get(row,"realName");
+    if(team) lastTeam=team; else team=lastTeam;
+    if(!team) team="（チーム未設定）";
+    entries.push({id:"e"+String(entries.length+1).padStart(3,"0"),teamNo:lastNo,team:team,
+      song:song,artist:get(row,"artist"),compName:get(row,"compName"),
       intention:get(row,"intention"),requestComment:truthy(get(row,"request"))});
   });
   if(!entries.length) throw new Error("譜面が1件も見つかりませんでした（曲名の列を確認してください）");
@@ -48,17 +110,20 @@ function sanitizeCompetitionData(entries, evaluations){
 function init(){
   try{ var m=localStorage.getItem(LS_ME); if(m) me=Object.assign(me,JSON.parse(m)); }catch(e){}
   try{ var s=localStorage.getItem(LS_KEY); if(s) state=JSON.parse(s); }catch(e){}
-  if(!state || !Array.isArray(state.entries) || !state.entries.length){
+  if(!state || !Array.isArray(state.entries)){
+    // 保存データがない（初めて開いた）場合は空状態から始める。
+    // 既に保存されているデータは、譜面0件の場合も含めてそのまま残す。
     state=initialCompetition(); save();
   }else{
     var clean=sanitizeCompetitionData(state.entries, state.evaluations);
-    state={name:String(state.name||"大会"), duplicateLimit:state.duplicateLimit,
+    state={name:String(state.name||""), duplicateLimit:state.duplicateLimit,
            entries:clean.entries, evaluations:clean.evaluations};
     save();
   }
   // 保存済みデータの duplicateLimit はそのまま尊重する（強制移行しない）。
   // 制限なしにしたい場合は主催者設定で0に変更でき、その設定が保存される。
   setMode(me.mode==="org" ? "org" : "eval");
+  maybeShowTutorial();
   // 初期表示ではインジケータをアニメーションさせず、位置が決まってから有効化
   requestAnimationFrame(function(){ requestAnimationFrame(function(){
     var seg=document.getElementById("modeSeg");
@@ -93,22 +158,25 @@ function setMode(m){
 }
 function render(){
   if(!state) return;
-  document.getElementById("compSubtitle").textContent =
-    state.name + "　" + teams().length + "チーム / " + state.entries.length + "譜面 / 評価 " + state.evaluations.length + "件";
+  document.getElementById("compSubtitle").textContent = isEmpty()
+    ? "データ未読み込み"
+    : (state.name ? state.name + "　" : "") +
+      teams().length + "チーム / " + state.entries.length + "譜面 / 評価 " + state.evaluations.length + "件";
   if(mode==="org") renderOrg(); else renderEval();
   labelTables(document.getElementById(mode==="org"?"orgView":"evalView"));
 }
 
 // ================= 主催者モード =================
-function switchHTML(checked, onchange){
+function switchHTML(checked, onchange, disabled){
   return '<label class="switch"><input type="checkbox" '+(checked?"checked":"")+
-    ' onchange="'+onchange+'"><span class="slider"></span></label>';
+    (disabled?" disabled":"")+' onchange="'+onchange+'"><span class="slider"></span></label>';
 }
 function renderOrg(){
-  var h = "";
+  var h = "", empty = isEmpty(), dis = empty ? " disabled" : "";
+  if(empty) h += emptyGuideHTML("org");
   h += '<h2>大会設定</h2><div class="card">';
-  h += '<div class="row"><label>大会名</label><input type="text" class="grow" value="'+esc(state.name)+
-       '" onchange="state.name=this.value;save();render()">';
+  h += '<div class="row"><label>大会名</label><input type="text" class="grow comp-name" value="'+esc(state.name)+
+       '" placeholder="大会名を入力" onchange="state.name=this.value;save();render()">';
   h += '<label>点数被り許容数</label><input type="number" min="0" max="99" style="width:76px" value="'+dupLimit()+
        '" onchange="state.duplicateLimit=Math.min(99,Math.max(0,parseInt(this.value)||0));save();render()">';
   h += '<span class="note">初期値は5回。0にするとこのデータは制限なしになります（使用回数のカウント表示は続けます）。変更は自動で保存されます</span></div></div>';
@@ -125,7 +193,10 @@ function renderOrg(){
   h += '</div>';
 
   h += '<h2>譜面一覧（'+teams().length+'チーム / '+state.entries.length+'譜面）</h2><div class="card">';
-  h += searchRowHTML("orgSearch",orgSearchVal,"onOrgSearch","org","orgSearchCount",state.entries.length);
+  h += searchRowHTML("orgSearch",orgSearchVal,"onOrgSearch","org","orgSearchCount",state.entries.length,empty);
+  if(empty){
+    h += '<div class="note" style="padding:10px 0 2px">譜面はまだありません。上の「スプレッドシートから取り込み」か、下の「データ管理」のJSON読み込みで譜面を入れてください。</div></div>';
+  }else{
   h += '<div class="row" style="margin-top:10px"><label>アーティスト名を表示</label>'+switchHTML(showArtist,"showArtist=this.checked;render()")+'</div>';
   h += '<div class="note">シートに感想希望の列がないため、取り込み直後は全譜面「感想希望OFF」です。必要な譜面のトグルをONにしてください。</div>';
   h += '<div class="tblwrap" id="orgEntriesTable"><table><tr><th>No.</th><th>チーム</th><th>曲名</th>'+
@@ -139,17 +210,22 @@ function renderOrg(){
   });
   h += '</table></div>';
   h += '<div class="note hidden" id="orgSearchEmpty" style="padding:10px 0 2px">検索に該当する譜面はありません。キーワードを変えてみてください。</div></div>';
+  }
 
   h += '<h2>配布と回収</h2><div class="card">';
-  h += '<div class="row"><button class="btn" onclick="exportDistribution()">評価者配布用ファイルを出力</button>';
-  h += '<button class="btn sub" onclick="copyDistribution()">配布用JSONをコピー</button>';
-  h += '<span class="note">評価を空にしたJSON（'+esc(sanitizeFile(state.name))+'_配布用.json）を評価者に渡してください。ファイルが開けない環境では「配布用JSONをコピー」で渡し、受け取った側は評価者モードの「JSONを貼り付けて読み込む」に貼ってください。参加者はこのページのリンクを開くだけでも評価できます（初期データ入り）</span></div>';
+  h += '<div class="row"><button class="btn" onclick="exportDistribution()"'+dis+'>評価者配布用ファイルを出力</button>';
+  h += '<button class="btn sub" onclick="copyDistribution()"'+dis+'>配布用JSONをコピー</button>';
+  h += '<span class="note">'+(empty
+    ? '譜面を取り込むと、評価者へ渡す配布用JSONを出力・コピーできるようになります。'
+    : '評価を空にしたJSON（'+esc(sanitizeFile(state.name))+'_配布用.json）を評価者に渡してください。ファイルが開けない環境では「配布用JSONをコピー」で渡し、受け取った側は評価者モードの「JSONを貼り付けて読み込む」に貼ってください。参加者はこのページを開き、配布用JSONを読み込むと評価できます。')+'</span></div>';
   h += '<div class="row"><label>提出ファイルを取り込む（複数選択可）</label>';
-  h += '<input type="file" accept=".json,.txt,application/json,text/plain" multiple onclick="this.value=\'\'" onchange="importEvaluations(this)"></div>';
+  h += '<input type="file" accept=".json,.txt,application/json,text/plain" multiple onclick="this.value=\'\'" onchange="importEvaluations(this)"'+dis+'></div>';
   h += '<details><summary>提出JSONを貼り付けて取り込む（ファイルが開けないとき）</summary>';
-  h += '<textarea class="paste-json" id="orgEvalPaste" placeholder="評価者から受け取った提出JSONをここに貼り付け" oninput="orgEvalPasteVal=this.value">'+esc(orgEvalPasteVal)+'</textarea>';
-  h += '<div class="row"><button class="btn sub small" onclick="importEvaluationsPaste()">貼り付けた提出JSONを取り込む</button></div></details>';
-  h += '<div class="note">自己チームへの評価は自動でスキップされ、同一評価者・同一譜面は上書きされます。</div>';
+  h += '<textarea class="paste-json" id="orgEvalPaste" placeholder="評価者から受け取った提出JSONをここに貼り付け" oninput="orgEvalPasteVal=this.value"'+dis+'>'+esc(orgEvalPasteVal)+'</textarea>';
+  h += '<div class="row"><button class="btn sub small" onclick="importEvaluationsPaste()"'+dis+'>貼り付けた提出JSONを取り込む</button></div></details>';
+  h += '<div class="note">'+(empty
+    ? '提出JSONの取り込みは、譜面を読み込んだあとに使えます（譜面ごと読み込む場合は下の「データ管理」のJSON読み込みを使ってください）。'
+    : '自己チームへの評価は自動でスキップされ、同一評価者・同一譜面は上書きされます。')+'</div>';
   var evs = evaluators();
   if(evs.length){
     h += '<div class="tblwrap"><table><tr><th>評価者</th><th>チーム</th><th class="num">評価数</th><th></th></tr>';
@@ -162,10 +238,12 @@ function renderOrg(){
   h += '</div>';
 
   h += '<h2>集計（最低点除外平均順）</h2><div class="card">';
-  h += '<div class="row"><button class="btn sub small" onclick="exportSummaryCSV()">集計CSVを出力</button>';
-  h += '<button class="btn sub small" onclick="copySummaryCSV()">集計CSVをコピー</button>';
-  h += '<button class="btn sub small" onclick="exportCommentsCSV()">感想一覧CSVを出力</button>';
-  h += '<button class="btn sub small" onclick="copyCommentsCSV()">感想一覧CSVをコピー</button></div>';
+  h += '<div class="row"><button class="btn sub small" onclick="exportSummaryCSV()"'+dis+'>集計CSVを出力</button>';
+  h += '<button class="btn sub small" onclick="copySummaryCSV()"'+dis+'>集計CSVをコピー</button>';
+  h += '<button class="btn sub small" onclick="exportCommentsCSV()"'+dis+'>感想一覧CSVを出力</button>';
+  h += '<button class="btn sub small" onclick="copyCommentsCSV()"'+dis+'>感想一覧CSVをコピー</button></div>';
+  if(empty) h += '<div class="note" style="padding:10px 0 2px">譜面と評価が入ると、ここに集計が表示されます。</div></div>';
+  else{
   h += '<div class="tblwrap"><table><tr><th class="num">順位</th><th class="num">分類</th><th>曲名</th><th>チーム</th><th>大会名義</th>'+
        '<th class="num">評価者数</th><th class="num">平均点_最低点除外</th><th class="num">総合合計点</th><th class="num">お気に入り数</th>'+
        '<th class="num">中央値</th><th class="num">最低点</th><th class="num">平均点_全体</th><th class="num">標準偏差</th></tr>';
@@ -178,8 +256,12 @@ function renderOrg(){
   });
   h += '</table></div>';
   h += '<div class="note">分類: 90〜:4 / 85〜:3.5 / 80〜:3 / 75〜:2.5 / 70〜:2 / 65〜:1.5 / 60〜:1 / 〜59:0（最低点除外平均で判定）。標準偏差は母標準偏差。</div></div>';
+  }
 
-  h += '<h2>チーム別集計</h2><div class="card"><div class="tblwrap"><table>'+
+  h += '<h2>チーム別集計</h2><div class="card">';
+  if(empty) h += '<div class="note">譜面を取り込むと、チームごとの集計が表示されます。</div></div>';
+  else{
+  h += '<div class="tblwrap"><table>'+
        '<tr><th class="num">順位</th><th>チーム</th><th class="num">譜面数</th><th class="num">評価数</th>'+
        '<th class="num">最低点除外平均の平均</th><th class="num">総合合計点</th><th class="num">お気に入り数</th></tr>';
   teamRanked().forEach(function(t,i){
@@ -188,10 +270,11 @@ function renderOrg(){
       '<td class="num">'+t.total+'</td><td class="num">'+t.fav+'</td></tr>';
   });
   h += '</table></div></div>';
+  }
 
   h += '<h2>データ管理</h2><div class="card"><div class="row">';
-  h += '<button class="btn sub small" onclick="exportAll()">全データをJSON出力（バックアップ）</button>';
-  h += '<button class="btn sub small" onclick="copyAll()">全データJSONをコピー</button>';
+  h += '<button class="btn sub small" onclick="exportAll()"'+dis+'>全データをJSON出力（バックアップ）</button>';
+  h += '<button class="btn sub small" onclick="copyAll()"'+dis+'>全データJSONをコピー</button>';
   h += '<label>JSONを開く</label><input type="file" accept=".json,.txt,application/json,text/plain" onclick="this.value=\'\'" onchange="openCompetition(this)">';
   h += '</div>';
   h += '<details><summary>JSONを貼り付けて開く（ファイルが開けないとき）</summary>';
@@ -199,8 +282,13 @@ function renderOrg(){
   h += '<div class="row"><button class="btn sub small" onclick="openCompetitionPaste()">貼り付けたJSONを開く</button></div></details>';
   h += '<div class="note">データはこのブラウザに自動保存されます（サーバーには保存されません）。別の端末へ移すときはJSON出力／読み込み、またはコピー／貼り付けを使ってください。ブラウザのサイトデータを消すと消えるため、節目ごとにバックアップを推奨します。</div>';
   // リセットは誤操作防止のため、バックアップ等の操作から離してカード末尾に置く
-  h += '<div class="row reset-row"><button class="btn danger-soft small" onclick="resetToInitial()">初期データに戻す</button>';
-  h += '<span class="note">譜面・評価・大会設定を初期状態に戻します（押すと確認ダイアログが出ます）</span></div></div>';
+  var alreadyEmpty = empty && !state.name && !me.team && !me.name;
+  h += '<div class="row reset-row"><button class="btn danger-soft small" onclick="resetToInitial()"'+(alreadyEmpty?" disabled":"")+'>空の状態に戻す</button>';
+  h += '<span class="note">'+(alreadyEmpty
+    ? '現在は空の状態です。譜面を読み込むと、ここから空の状態に戻せるようになります。'
+    : '譜面・評価・大会設定・評価者設定をすべて消して、空の状態に戻します（使い方の表示済み状態は残ります。押すと確認ダイアログが出ます）')+'</span></div>';
+  h += '<div class="row reset-row"><button class="btn danger-solid small" onclick="allReset()">オールリセット（初回状態に戻す）</button>';
+  h += '<span class="note">このブラウザに保存したこのアプリのデータを全部消して、チュートリアル表示も含め初めて開いたときと同じ空状態に戻します（押すと確認ダイアログが出ます）</span></div></div>';
 
   document.getElementById("orgView").innerHTML = h;
   applyOrgSearch();
@@ -255,7 +343,8 @@ function applyImportedEntries(data){
     state.entries = data.entries;
     state.evaluations = [];
     drafts = {}; commentOpen = {};
-    orgStatus = "取り込み完了: " + data.teams + "チーム / " + data.count + "譜面";
+    orgStatus = "取り込み完了: " + data.teams + "チーム / " + data.count + "譜面" +
+      (state.name ? "" : "。大会名が未入力の場合は「大会設定」で入力してください");
     save(); render();
   }
   if(state.evaluations.length>0)
@@ -340,7 +429,7 @@ function applyCompetitionJSON(d, isEval, onApplied){
     // duplicateLimit は読み込んだデータの値をそのまま尊重する
     // （0 = 制限なし、5 = 5回まで。値がない／不正な場合だけ既定の5）
     var dl=parseInt(d.duplicateLimit,10);
-    state={name:String(d.name||"大会"),
+    state={name:String(d.name||""),
            duplicateLimit:(isFinite(dl)&&dl>=0)?dl:5,
            entries:clean.entries,evaluations:incomingEvals};
     drafts={}; commentOpen={}; editingId=null; editDraft=null; editCommentOpen=false;
@@ -503,7 +592,7 @@ function copyCommentsCSV(){
     "コピーしてスプレッドシート等に貼り付けられます。", true);
 }
 // リセット時に消す入力途中の状態（下書き・開閉など）。
-// full=true（初期データに戻す）のときは検索・貼り付け欄・シートURLも空にする。
+// full=true（空の状態に戻す）のときは検索・貼り付け欄・シートURLも空にする。
 function clearTransientState(full){
   drafts={}; commentOpen={}; formCommentOpen={};
   editingId=null; editDraft=null; editCommentOpen=false; editClosingId=null;
@@ -515,23 +604,53 @@ function clearTransientState(full){
   suppressDraftCapture=true;
 }
 function resetToInitial(){
-  var init=initialCompetition();
-  var seen={}, initTeams=0;
-  init.entries.forEach(function(e){ if(!seen[e.team]){ seen[e.team]=1; initTeams++; } });
-  var msg="初期データに戻しますか？\n\n"+
-    "消えるもの: 現在のデータすべて（大会名「"+state.name+"」・"+state.entries.length+"譜面・評価"+
-      state.evaluations.length+"件・点数被り許容数や感想希望などの設定）、入力途中の下書き、検索や貼り付け欄の内容\n"+
-    "戻る先: 初期データ（"+init.name+"・"+initTeams+"チーム / "+init.entries.length+
-      "譜面・評価0件・点数被り許容数"+init.duplicateLimit+"回・感想希望すべてOFF）\n"+
-    "残るもの: 評価者名・自分のチームの設定\n\n"+
+  var msg="空の状態に戻しますか？\n\n"+
+    "消えるもの: 現在のデータすべて（大会名"+(state.name?"「"+state.name+"」":"（未入力）")+"・"+
+      teams().length+"チーム / "+state.entries.length+"譜面・評価"+state.evaluations.length+
+      "件・点数被り許容数や感想希望などの設定）、評価者名・自分のチームの設定、入力途中の下書き、検索や貼り付け欄の内容\n"+
+    "戻る先: 空の状態（大会名未入力・0チーム / 0譜面・評価0件・点数被り許容数5回）。"+
+      "譜面はスプレッドシートURL／CSVの取り込みや、配布用・提出JSONの読み込みで入れ直せます\n"+
+    "残るもの: 表示中のモードと、使い方チュートリアルの表示済み状態\n\n"+
     "この操作は元に戻せません。必要な場合は先に「全データをJSON出力」でバックアップしてください。";
   showConfirm(msg, function(){
-    state=init;
+    state=initialCompetition();
+    me={team:"",name:"",request:false,mode:mode};
+    saveMe();
     clearTransientState(true);
-    orgStatus="初期データに戻しました（"+initTeams+"チーム / "+init.entries.length+"譜面・評価0件）";
+    orgStatus="空の状態に戻しました（0チーム / 0譜面・評価0件）";
     evalStatus="";
     save(); render(); showToast(orgStatus);
-  }, {okLabel:"初期データに戻す", danger:true});
+  }, {okLabel:"空の状態に戻す", danger:true});
+}
+
+
+// オールリセット: 譜面・評価・設定・評価者設定だけでなく、
+// チュートリアル表示済みフラグも含め、このアプリが localStorage に
+// 保存したデータを全部消して、初めて開いたときと同じ状態に戻す。
+function allReset(){
+  var msg="オールリセットしますか？すべて消えます。\n\n"+
+    "消えるもの: 譜面・評価・大会名・点数被り許容数・感想希望などの設定、"+
+      "評価者のチーム／名前／感想希望、入力途中の下書き、検索・貼り付け欄・絞り込みなどの状態、"+
+      "使い方チュートリアルの表示済み状態。つまり、このブラウザに保存したこのアプリのデータ全部です\n"+
+    "戻る先: 初めて開いたときと同じ空状態（大会名未入力・0譜面・評価0件）で、"+
+      "使い方チュートリアルが再び表示されます\n\n"+
+    "この操作は元に戻せません。必要な場合は先に「全データをJSON出力」や「提出JSONをコピー」で控えてください。";
+  showConfirm(msg, function(){
+    try{
+      localStorage.removeItem(LS_KEY);
+      localStorage.removeItem(LS_ME);
+      localStorage.removeItem(LS_TUTORIAL);
+    }catch(e){}
+    state=initialCompetition();
+    me={team:"",name:"",request:false};
+    showArtist=true;
+    clearTransientState(true);
+    orgStatus=""; evalStatus="";
+    // 初回表示と同じく評価者モードで開き、チュートリアルを表示する
+    setMode("eval");
+    showTutorial();
+    showToast("オールリセットしました");
+  }, {okLabel:"オールリセットする", danger:true});
 }
 
 // ================= 評価者モード =================
@@ -731,20 +850,21 @@ function renderEval(){
   if(curBars.length===11)
     prevDist=Array.prototype.map.call(curBars,function(b){
       return Math.max(3, b.offsetHeight/64*100); });
-  var h="";
+  var h="", empty=isEmpty(), dis=empty?" disabled":"";
+  if(empty) h += emptyGuideHTML("eval");
   h += '<h2>あなたについて</h2><div class="card">';
-  h += '<div class="row"><label>自分のチーム</label><select id="meTeam" onchange="me.team=this.value;saveMe();render()">';
-  h += '<option value="">（選択してください）</option>';
+  h += '<div class="row"><label>自分のチーム</label><select id="meTeam" onchange="me.team=this.value;saveMe();render()"'+dis+'>';
+  h += '<option value="">'+(empty?"（譜面を読み込むと選べます）":"（選択してください）")+'</option>';
   teams().forEach(function(t){
     h += '<option value="'+esc(t)+'"'+(t===me.team?" selected":"")+'>'+esc(t)+'</option>';
   });
   h += '</select>';
-  h += '<label>評価者名</label><input type="text" class="grow" placeholder="大会名義など" value="'+esc(me.name)+
-       '" oninput="me.name=this.value.trim();saveMe()"></div>';
-  h += '<div class="row"><label>自分の感想希望</label>'+switchHTML(me.request,"me.request=this.checked;saveMe();render()");
-  h += '<span class="note">ONにすると、感想希望の譜面では感想が必須になります</span></div>';
+  h += '<label>評価者名</label><input type="text" class="grow" placeholder="'+(empty?"譜面を読み込むと入力できます":"大会名義など")+'" value="'+esc(me.name)+
+       '" oninput="me.name=this.value.trim();saveMe()"'+dis+'></div>';
+  h += '<div class="row"><label>自分の感想希望</label>'+switchHTML(me.request,"me.request=this.checked;saveMe();render()",empty);
+  h += '<span class="note">'+(empty?"譜面を読み込んだあとに設定できます。":"ONにすると、感想希望の譜面では感想が必須になります")+'</span></div>';
   h += '<div class="row"><label>配布用／提出JSONを開く</label><input type="file" accept=".json,.txt,application/json,text/plain" onclick="this.value=\'\'" onchange="openCompetitionEval(this)">';
-  h += '<span class="note">主催者から配布用JSONを受け取った場合はここで開いてください（開かなくてもそのまま評価できます）。提出JSONを開くと、その評価も引き継がれます。評価はこのブラウザに自動保存されます</span></div>';
+  h += '<span class="note">主催者から受け取った配布用JSONをここで開いてください。読み込むと譜面が表示され、評価を始められます。提出JSONを開くと、その評価も引き継がれます。評価はこのブラウザに自動保存されます</span></div>';
   h += '<details><summary>JSONを貼り付けて読み込む（ファイルが開けないとき・別端末からの引き継ぎ）</summary>';
   h += '<textarea class="paste-json" id="evalPaste" placeholder="配布用JSON／提出JSONをここに貼り付け。提出JSONなら評価も引き継がれます" oninput="evalPasteVal=this.value">'+esc(evalPasteVal)+'</textarea>';
   h += '<div class="row"><button class="btn sub small" onclick="importEvalPaste()">貼り付けたJSONを読み込む</button></div></details>';
@@ -789,10 +909,10 @@ function renderEval(){
        (dupLimit()>0 ? '同じ点数は'+dupLimit()+'回まで使えます。'
                      : '同じ点数は何回でも使えます（使用回数は数えて表示します）。')+
        '50点未満は感想200文字以上が必須です。</div>';
-  h += '<div class="row" style="margin-top:12px"><button class="btn" onclick="exportSubmission()">提出用ファイルを出力</button>';
-  h += '<button class="btn sub" onclick="copySubmission()">提出JSONをコピー</button>';
+  h += '<div class="row" style="margin-top:12px"><button class="btn" onclick="exportSubmission()"'+dis+'>提出用ファイルを出力</button>';
+  h += '<button class="btn sub" onclick="copySubmission()"'+dis+'>提出JSONをコピー</button>';
   h += '<span class="note">自分の評価だけを含むJSONを主催者に送ってください。ファイルが出力できない場合は「提出JSONをコピー」でコピーし、メモやメッセージに貼って送る／別端末の「JSONを貼り付けて読み込む」に貼って引き継げます</span>';
-  h += '<button class="btn sub" onclick="var el=document.getElementById(\'formList\');if(el)el.scrollIntoView()">フォーム入力用一覧へ</button></div></div>';
+  h += '<button class="btn sub" onclick="var el=document.getElementById(\'formList\');if(el)el.scrollIntoView()"'+dis+'>フォーム入力用一覧へ</button></div></div>';
 
   // 評価済み一覧（点数降順）: 曲名と点数だけを点数ごとにまとめ、被り数を表示。
   // 絞り込み（すべて／お気に入りのみ／○点以上）は表示だけを絞り、
@@ -899,8 +1019,10 @@ function renderEval(){
 
   // 評価対象
   h += '<h2>評価する譜面'+(me.team?'（自チーム「'+esc(me.team)+'」の譜面は除外）':'')+'</h2><div class="card">';
-  h += searchRowHTML("evalSearch",evalSearchVal,"onEvalSearch","eval","evalSearchCount",targets.length);
-  if(!me.team || !me.name){
+  h += searchRowHTML("evalSearch",evalSearchVal,"onEvalSearch","eval","evalSearchCount",targets.length,empty);
+  if(empty){
+    h += '<div class="note" style="margin-top:10px">評価する譜面はまだありません。上の「あなたについて」で配布用JSONを読み込むか、主催者モードでスプレッドシートURLやCSVを取り込んでください。</div>';
+  }else if(!me.team || !me.name){
     h += '<div class="note" style="margin-top:10px">まず自分のチームと評価者名を入力してください。</div>';
   }
   h += '<div class="note hidden" id="evalSearchEmpty" style="padding:14px 0 2px">検索に該当する譜面はありません。キーワードを変えてみてください。</div>';
@@ -932,8 +1054,10 @@ function renderEval(){
   h += '<div class="card scored-card">';
   h += '<div class="scored-tools form-tools"><div class="scored-actions">'+
     '<span class="scored-count">評価済み '+doneCount+'/'+targets.length+'件</span>'+
-    '<button class="btn small scored-image-btn" onclick="copyFormTSV()">TSVコピー（全件）</button></div>';
-  h += '<div class="note form-note">譜面一覧の元の順（チーム順）。曲名・点数・お気に入り・感想のタブ区切り（見出し付き）で、フォームやスプレッドシートにそのまま貼り付けられます。行をタップするとチーム名と感想の全文が開き、各行の「コピー」でその行だけコピーできます。</div>';
+    '<button class="btn small scored-image-btn" onclick="copyFormTSV()"'+dis+'>TSVコピー（全件）</button></div>';
+  h += '<div class="note form-note">'+(empty
+    ? '譜面を読み込むと、フォーム入力用の一覧がここに表示されます。'
+    : '譜面一覧の元の順（チーム順）。曲名・点数・お気に入り・感想のタブ区切り（見出し付き）で、フォームやスプレッドシートにそのまま貼り付けられます。行をタップするとチーム名と感想の全文が開き、各行の「コピー」でその行だけコピーできます。')+'</div>';
   h += '<div class="status" id="formCopyStatus" aria-live="polite"></div></div>';
   targets.forEach(function(e){
     var ev=myEvalFor(e.id);
@@ -968,13 +1092,17 @@ function renderEval(){
   h += '<button class="btn danger-soft small" onclick="resetMyEvaluations()"'+
     (mine.length?'':' disabled')+'>自分の評価をリセット</button>';
   h += '<span class="note">'+
-    (!me.team || !me.name
+    (empty
+      ? '譜面を読み込んで評価すると、ここから自分の評価だけをリセットできるようになります。'
+      : !me.team || !me.name
       ? '自分のチームと評価者名を設定すると、その評価だけをリセットできます。'
       : mine.length
         ? '「'+esc(me.name)+'」（'+esc(me.team)+'）の評価'+mine.length+
           '件だけを削除します。譜面データ・大会設定・他の評価者の評価は残ります（押すと確認ダイアログが出ます）。'
         : '「'+esc(me.name)+'」（'+esc(me.team)+'）の評価はまだないため、削除できるものはありません。')+
-    '</span></div></div>';
+    '</span></div>';
+  h += '<div class="row reset-row"><button class="btn danger-solid small" onclick="allReset()">オールリセット（初回状態に戻す）</button>';
+  h += '<span class="note">自分の評価だけでなく、譜面・大会設定・評価者設定・チュートリアルの表示済み状態まで、このブラウザに保存したこのアプリのデータを全部消して、初めて開いたときと同じ空状態に戻します（押すと確認ダイアログが出ます）</span></div></div>';
 
   document.getElementById("evalView").innerHTML=h;
   applyEvalSearch();
