@@ -175,25 +175,35 @@ tr.editable{cursor:pointer}
 .editpanel{width:100%;text-align:left;background:var(--bg);border-radius:14px;padding:14px}
 @media (max-width:640px){ .tblwrap td.editcell{display:block;text-align:left} }
 
-/* 評価済み一覧（点数並べ）: 点数ごとにグループ化し、被り数を表示 */
-.scoregroup{margin-top:16px}
-.scoregroup:first-child{margin-top:0}
-.scoregroup-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;
-  padding:4px 2px 6px;border-bottom:1px solid var(--sep)}
-.sg-score{font-size:19px;font-weight:800;font-variant-numeric:tabular-nums}
-.sg-count{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
-.sg-limit{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--muted);
-  text-align:right;font-variant-numeric:tabular-nums}
+/* 評価済み一覧（点数並べ）: 点数ごとにグループ化し、被り数を表示。
+   スクロール量を減らすため1行44pxに詰め、曲名は1行で省略表示する
+   （全文は行タップで開く修正パネルと title で確認できる） */
+h2.scored-heading{margin-top:18px;margin-bottom:6px}
+.card.scored-card{padding:4px 14px 10px}
+.scoregroup{margin-top:8px}
+.scoregroup:first-child{margin-top:2px}
+.scoregroup-head{display:flex;flex-wrap:nowrap;align-items:baseline;gap:2px 6px;
+  padding:2px 2px 3px;border-bottom:1px solid var(--sep);line-height:1.25}
+.sg-score{font-size:16px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sg-count{font-size:13px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sg-limit{margin-left:auto;font-size:11.5px;font-weight:600;color:var(--muted);
+  text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-variant-numeric:tabular-nums}
 .scoregroup-head.sg-warn .sg-score,.scoregroup-head.sg-warn .sg-count,
 .scoregroup-head.sg-warn .sg-limit{color:#FF9500}
 .scoregroup-head.sg-full .sg-score,.scoregroup-head.sg-full .sg-count,
 .scoregroup-head.sg-full .sg-limit{color:var(--red)}
-.scorerow{display:flex;align-items:center;gap:10px;min-height:48px;
-  padding:10px 2px;border-bottom:.5px solid var(--sep);cursor:pointer}
+.scorerow{display:flex;align-items:center;gap:8px;min-height:44px;
+  padding:5px 2px;border-bottom:.5px solid var(--sep);cursor:pointer}
 .scorerow:last-child{border-bottom:0}
-.scorerow .song{flex:1;min-width:0;overflow-wrap:anywhere}
-.scorerow .pts{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
-.scoregroup .editpanel{margin:10px 0 14px}
+.scorerow .song{flex:1;min-width:0;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;line-height:1.3}
+.scorerow .fav-mark{flex:none;font-size:14px;line-height:1}
+.scorerow .pts{font-size:14px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+/* 行全体がタップ領域なので、修正ボタン自体は小さくして行を膨らませない */
+.scorerow .btn.small{min-height:32px;padding:4px 12px;font-size:13px;flex:none}
+.scoregroup .editpanel{margin:6px 0 10px}
+.scored-note{margin-top:8px;font-size:12px;line-height:1.45}
 
 /* 評価入力: 点数・お気に入り・感想（折りたたみ）を横一列に */
 .eval-row{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-top:10px}
@@ -799,9 +809,4 @@ function applyEvalSearch(){
   targets.forEach(function(e){
     var el=document.getElementById("entry-"+e.id);
     if(!el) return;
-    total++;
-    var info=shows[e.id], mate=info.show && !info.direct && keywords.length>0;
-    el.classList.toggle("hidden",!info.show);
-    el.classList.toggle("team-mate",mate);
-    var badge=document.getElementById("eval-sameteam-"+e.id);
-    if(badge) badge.classList
+    total++
