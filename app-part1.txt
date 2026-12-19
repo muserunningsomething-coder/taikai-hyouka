@@ -205,6 +205,42 @@ h2.scored-heading{margin-top:18px;margin-bottom:6px}
 .scoregroup .editpanel{margin:6px 0 10px}
 .scored-note{margin-top:8px;font-size:12px;line-height:1.45}
 
+/* 評価済み一覧の絞り込みチップ＋画像保存 */
+.scored-tools{padding:10px 0 8px;border-bottom:.5px solid var(--sep)}
+.filter-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{font:inherit;font-size:14px;font-weight:600;border:0;cursor:pointer;
+  border-radius:999px;padding:8px 14px;min-height:40px;background:var(--field);
+  color:var(--text);white-space:nowrap;
+  transition:background-color .2s ease,color .2s ease,transform .38s var(--spring)}
+.chip:active{transform:scale(.97);transition-duration:.09s}
+.chip.on{background:var(--accent);color:#fff}
+.chip .heart{color:var(--red)}
+.chip.on .heart{color:#fff}
+select.chip-select{font-size:14px;font-weight:600;border-radius:999px;
+  padding:8px 12px;min-height:40px;max-width:100%}
+select.chip-select.on{background:var(--accent);color:#fff}
+.chip:focus-visible,select.chip-select:focus-visible{
+  outline:none;box-shadow:0 0 0 3px rgba(0,122,255,.45)}
+.scored-actions{display:flex;align-items:center;gap:10px;margin-top:10px}
+.scored-count{color:var(--muted);font-size:13px;font-weight:600;
+  font-variant-numeric:tabular-nums}
+.scored-actions .btn{margin-left:auto;flex:none}
+#scoredImageStatus{margin-top:6px}
+#scoredImageStatus:empty{display:none}
+.scored-empty{padding:20px 2px 14px;color:var(--muted);font-size:14px;text-align:center}
+
+/* 画像保存モーダル: 生成したPNGを表示し、長押し保存を主経路にする */
+.modal.image-modal{max-width:540px;text-align:left;padding:20px 18px 14px;
+  max-height:calc(100dvh - 48px);display:flex;flex-direction:column}
+.modal.image-modal h3{margin:0 0 6px;font-size:17px}
+.image-preview{overflow-y:auto;-webkit-overflow-scrolling:touch;min-height:0;
+  margin-top:12px;border:.5px solid var(--sep);border-radius:14px;background:#fff}
+.image-preview img{display:block;width:100%;height:auto;
+  -webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto}
+.modal.image-modal .acts{grid-template-columns:1fr 1fr 1fr;margin-top:10px}
+.modal.image-modal .acts.two{grid-template-columns:1fr 1fr}
+.modal.image-modal .acts .btn{padding:9px 6px;white-space:nowrap}
+
 /* 評価入力: 点数・お気に入り・感想（折りたたみ）を横一列に */
 .eval-row{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-top:10px}
 .eval-row .ctl-label{flex:none}
@@ -488,6 +524,9 @@ var sheetUrlVal = DEFAULT_SHEET_URL, pasteVal = "";
 var evalPasteVal = "", orgEvalPasteVal = "", orgOpenPasteVal = "";
 var orgSearchVal = "", evalSearchVal = "";
 var formCommentOpen = {};
+// 評価済み一覧の絞り込み（表示だけ。評価データには影響しない）
+// type: "all" = すべて / "fav" = お気に入りのみ / "min" = min点以上
+var scoredFilter = {type:"all", min:75};
 // アニメーション用（表示だけ。データや入力保持には影響しない）
 var modeInitialized = false, viewAnimTimer = null;
 var prevDist = null;              // 点数分布バーの直前の高さ（%）
@@ -809,4 +848,62 @@ function applyEvalSearch(){
   targets.forEach(function(e){
     var el=document.getElementById("entry-"+e.id);
     if(!el) return;
-    total++
+    total++;
+    var info=shows[e.id], mate=info.show && !info.direct && keywords.length>0;
+    el.classList.toggle("hidden",!info.show);
+    el.classList.toggle("team-mate",mate);
+    var badge=document.getElementById("eval-sameteam-"+e.id);
+    if(badge) badge.classList.toggle("hidden",!mate);
+    el.style.borderBottom="";
+    if(info.show){ matched++; lastVisible=el; }
+    if(info.direct && keywords.length) direct++;
+  });
+  if(lastVisible) lastVisible.style.borderBottom="0";
+  updateSearchUI("eval",evalSearchVal,matched,total,keywords,direct);
+}
+function onOrgSearch(v){ orgSearchVal=v; applyOrgSearch(); }
+function onEvalSearch(v){ evalSearchVal=v; applyEvalSearch(); }
+function clearSearch(which){
+  var input=document.getElementById(which+"Search");
+  if(which==="org"){ orgSearchVal=""; if(input) input.value=""; applyOrgSearch(); }
+  else { evalSearchVal=""; if(input) input.value=""; applyEvalSearch(); }
+  if(input) input.focus();
+}
+
+// ---- 集計 ----
+function statsFor(entry){
+  var scores=[], fav=0, total=0;
+  state.evaluations.forEach(function(ev){
+    if(ev.entryId===entry.id){ scores.push(ev.score); total+=ev.score; if(ev.favorite) fav++; }
+  });
+  var n=scores.length, trimmed=null, median=null, avg=null, sd=null, min=null;
+  if(n>0){
+    var sorted=scores.slice().sort(function(a,b){return a-b;});
+    min=sorted[0];
+    median = n%2 ? sorted[(n-1)/2] : (sorted[n/2-1]+sorted[n/2])/2;
+    avg = total/n;
+    var v=0; scores.forEach(function(s){ v+=(s-avg)*(s-avg); }); sd=Math.sqrt(v/n);
+    trimmed = n===1 ? scores[0] : (total-min)/(n-1);
+  }
+  return {entry:entry,n:n,total:total,fav:fav,trimmed:trimmed,median:median,avg:avg,sd:sd,min:min};
+}
+function classify(avg){
+  if(avg==null) return "—";
+  if(avg>=90) return "4"; if(avg>=85) return "3.5"; if(avg>=80) return "3";
+  if(avg>=75) return "2.5"; if(avg>=70) return "2"; if(avg>=65) return "1.5";
+  if(avg>=60) return "1"; return "0";
+}
+function ranked(){
+  var arr = state.entries.map(statsFor);
+  arr.sort(function(a,b){
+    if((a.trimmed==null)!==(b.trimmed==null)) return a.trimmed==null?1:-1;
+    if(a.trimmed!==b.trimmed) return b.trimmed-a.trimmed;
+    if(a.total!==b.total) return b.total-a.total;
+    if(a.fav!==b.fav) return b.fav-a.fav;
+    return (b.median||0)-(a.median||0);
+  });
+  return arr;
+}
+
+
+var INITIAL_TSV = "1\t三国同盟\tふたりぼっち音楽隊\t猫舘こたつ feat.初音ミク\t伊藤 太利亜(いとう ふとりあ)\n1\t三国同盟\tYour Left My Right\tOfficialAz3 feat.Hodong\t独田 逸茂(ひとりだ いつも)\n1\t三国同盟\tBEASTMODE\tnum feat.歌愛ユキ\t日替乱智 本井孝郎(ひがわりらんち ほいこうろう)\n2\tアルティメット・ヒトリボッチ\tULTRA C\tGiga & TeddyLoid feat.鏡音リン・鏡音レン\tバンバンtja作成太郎\n3\t三 大 小 僧\tスマイル\t大漠波新 feat.初音ミク・重音テト\tねぼすけ小僧\n3\t三 大 小 僧\tat\t黒魔 feat. 鏡音リン\tいたずら小僧\n3\t三 大 小 僧\tThe plan of hyper-jacking fading memories□\t浮遊霊 feat.初音ミク, カゼヒキ, 重音テト, 花奏, セレスト\tじゃがいも小僧\n4\t月面倉庫\tノーウェアエレベータ\tかめりあ feat.初音ミク\t冷やし中華の季節\n5\tダニングクルーガー効果の曲線\t好きな隙間\tABM feat. 音街ウナ\t馬鹿の山\n5\tダニングクルーガー効果の曲線\tJADE\tnatsu feat. 初音ミク\t絶望の谷\n5\tダニングクルーガー効果の曲線\tEarth Sci.\tParang feat.初音ミク\t啓蒙の坂\n6\t繰り返すこと\tぐちゃぐちゃ冥王星\trotten D feat.ナースロボ＿タイプT\tぐちゃぐちゃ\n6\t繰り返すこと\tシンギュラリラリ\tさたぱんP\tラリラリ\n7\tシゴロ\trollback/Q\tariiol feat.ナースロボ＿タイプT\t6でなし\n7\tシゴロ\tjigoku\tイルマ feat.初音ミク\t4ね\n7\tシゴロ\tハイパーインフレーション・マーセナリースクラッパー\tasanuko feat.音街ウナ\t5み\n8\tチーム親友\tドラゴンブレイン\tChenomio feat.重音テト\tブレイン欠席\n8\tチーム親友\t電脳症\tニルアドミラリ feat. 初音ミク\t電脳出席\n9\tファイブボンバー\t月に埋葬されている\tいさな! feat.初音ミク\t闘争鯖の譜面 5つ答えよ\n10\tTeam お姉さん\tはか\tWa!ter×Kakuly feat.初音ミク, 音街ウナ, 歌愛ユキ, flower, IA, 裏命, 可不, 星界\t激エロお姉さん\n10\tTeam お姉さん\t時ノ旅ビト\tDJ Raisei & RYOQUCHA(feat.重音テト)\t超絶お金持ちのSMプレイ好きお姉さま\n10\tTeam お姉さん\tHOWYOULEFTME\tKokomochi feat. 重音テト\tレズビアンのおじいさん\n11\t文字ブレード最強文字3選\t零色少女\t彩色 feat. 初音ミク\t伎(行書体)\n11\t文字ブレード最強文字3選\tにゅー！支配者のキャロル🌸🗡️🐙\t藤原ハガネ feat.里石ユカ\t}(明朝体)\n11\t文字ブレード最強文字3選\tGen-χ\t∀S∀ feat.重音テト\tfont-size: -50000px;\n12\t令和ロマン\tDeath Philosophy\tMonarX & roər feat.初音ミク\t梅井ケムリ\n12\t令和ロマン\tデロデロデロデ\tcosMo＠暴走P feat.初音ミク\t竹井ケムリ\n12\t令和ロマン\tまだ、幽霊\t瀬名 水紀 ・ ついなちゃん\t松井ケムリ\n13\tチーム花見\tいつまでたってもテイカー (feat. 重音テト)\tmachisha\t上野公園\n14\t身体は逃走を求める\tGate of Future\tV/R Converters\t遅延\n14\t身体は逃走を求める\t_____________オ\tマキシウキョウ feat. 重音テト\t失格\n14\t身体は逃走を求める\tCollapsar\tN_dog feat.初音ミク\t失踪\n15\t全 チ ー ム 潰 す\t夏の幽霊\tハコマッチ!!!! feat.GUMI\t未練たらたらの幽霊\n15\t全 チ ー ム 潰 す\tパレット\tszri feat. 亜音サイコ\t死ねにちは\n15\t全 チ ー ム 潰 す\tGemI'n'I\tnogi feat.鏡音リン・レン\tGemini\n16\t神楽坂\tStep Together\t西島尊大\t西川口\n17\tSHOWS\t幻肢\t湯煎白雪 feat.小春六花\t消臭\n17\tSHOWS\tギャル de NIGHT ～愛のトマティーナ～\tlapix・TAK・MARON feat.初音ミク\tショウ君\n18\tBaug/F\tキミになっていく！\tOSTER project feat.小春六花 & 花隈千冬\tFm7(♭5,9)omit3\n19\t( ´_ゝ｀)ﾌｰﾝ\tローテック・ライフ\tいなが(処理落ちP) feat.初音ミク\tうおw\n20\t超・自由律俳句\tlens\tKAIRUI + Airuei feat.初音ミク\tデカいカニ デカカニ ⁉️\n20\t超・自由律俳句\t三角標\tJuka_Box feat. 可不\t🔍東京の山 どこ教えて by姉\n20\t超・自由律俳句\tロストフロスト\t一筆かもめ feat.音街ウナ\tかなり えずき\n21\tおっとっとの形\tACCELERATION OF HEART-BEAT\tTanchiky feat.小春六花\tゲンシグラードン\n21\tおっとっとの形\t足んないわ\tRuliea feat.重音テトSV , ゲキヤク\t超新星ペテルギウス・ファイナルキャノン\n21\tおっとっとの形\t彼岸の一室、赤い少女と花園\tかふぃ feat.可不 ナースロボ＿タイプT\t悪魔龍 ダークマスターズ\n22\t誰の台詞？\tご主人様、ロックのお時間にございます\tNeru feat.鏡音リン、鏡音レン\tジョジョの奇妙な冒険\n22\t誰の台詞？\tユーエフオーにさらわれたい\tタケノコ少年 feat.初音ミク\t学園アイドルマスター\n22\t誰の台詞？\t割れワレ\t眠田峯 feat. 重音テト\tケントゥリア\n23\tリネア・クイグリー\tタナトス\t廻転楕円体 feat.初音ミク\t栗原子公\n23\tリネア・クイグリー\t只の二乗\t星尘Infinity\ttripleS\n23\tリネア・クイグリー\t祝言\t暁 ゲン feat.花響琴\tエグルトン\n24\tBACKROOMS\tミクるミク未来\tテオドール\tsmiler\n25\t転生したら鍛冶屋でした ～追放されたけどtjaで最強の剣を作って配ってバズりまくり～\t縒紗夜綺\t井荷麻奈実\tおすそわ剣、ドーソ\n25\t転生したら鍛冶屋でした ～追放されたけどtjaで最強の剣を作って配ってバズりまくり～\tミ゛ッ。し゜ンぐ▶ナ゛ン゛バー??
