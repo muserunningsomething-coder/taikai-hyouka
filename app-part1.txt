@@ -489,6 +489,12 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){
 function fmt(x,d){ if(x==null||isNaN(x)) return "—"; return x.toFixed(d==null?2:d); }
 function teams(){ var seen={},out=[]; state.entries.forEach(function(e){ if(!seen[e.team]){seen[e.team]=1;out.push(e.team);} }); return out; }
 function entryById(id){ for(var i=0;i<state.entries.length;i++) if(state.entries[i].id===id) return state.entries[i]; return null; }
+// 点数かぶりの上限。0（または未設定）= 制限なしで、使用回数のカウント表示だけ続ける。
+// 上限が効くのは主催者設定で上限を入れた場合のみ。
+function dupLimit(){
+  var n=state?parseInt(state.duplicateLimit,10):0;
+  return (isFinite(n)&&n>0)?n:0;
+}
 function save(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(e){} }
 function saveMe(){ try{ localStorage.setItem(LS_ME, JSON.stringify(me)); }catch(e){} }
 function sanitizeFile(s){ return String(s||"").replace(/[\\\/:*?"<>|]/g,"_").trim() || "大会"; }
@@ -792,4 +798,9 @@ function applyEvalSearch(){
     var el=document.getElementById("entry-"+e.id);
     if(!el) return;
     total++;
-    var info=shows[e.id], mate=info.show && !info.direct && ke
+    var info=shows[e.id], mate=info.show && !info.direct && keywords.length>0;
+    el.classList.toggle("hidden",!info.show);
+    el.classList.toggle("team-mate",mate);
+    var badge=document.getElementById("eval-sameteam-"+e.id);
+    if(badge) badge.classList.toggle("hidden",!mate);
+    el.style.borderBottom="";
