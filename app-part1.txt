@@ -1439,4 +1439,5 @@ function renderOrg(){
 
   h += '<h2>スプレッドシートから取り込み</h2><div class="card">';
   h += '<div class="row"><input type="url" id="sheetUrl" class="grow" value="'+esc(sheetUrlVal)+'" placeholder="https://docs.google.com/spreadsheets/d/… のURLを貼り付け" aria-label="スプレッドシートURL" autocomplete="off" oninput="sheetUrlVal=this.value">';
-  h += '<button class="btn" onclick="importFromUrl()">取り
+  h += '<button class="btn" onclick="importFromUrl()">取り込む</button></div>';
+  h += '<div class="row"><label>CSV / TSVファイル</label><input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" onclick="this.value=\'\'" onchange
