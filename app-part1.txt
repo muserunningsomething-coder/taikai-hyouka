@@ -411,7 +411,7 @@ input[type=text],input[type=url],input[type=number],select,textarea{
 .badge,.comment-badge{transition:background-color .25s ease,color .25s ease}
 
 /* 感想欄・インライン修正パネルの開閉（高さ＋透明度。JSの animatePanel が駆動） */
-.comment-wrap.animating,.editpanel.animating,.scoregroup-body.animating,.form-detail.animating{overflow:hidden;
+.comment-wrap.animating,.editpanel.animating,.scoregroup-body.animating,.form-detail.animating,#formListCard.animating{overflow:hidden;
   transition:height .36s var(--ios),opacity .28s ease,
     padding-top .36s var(--ios),padding-bottom .36s var(--ios),
     margin-top .36s var(--ios),margin-bottom .36s var(--ios)}
@@ -610,8 +610,37 @@ body.tutorial-open{overflow:hidden}
 .tj-result:empty{display:none;margin:0;padding:0;border:0}
 .tj-guide{margin-top:8px}
 .tj-open-row{margin-top:12px;padding-top:12px;border-top:.5px solid var(--sep)}
+/* URLそのものもリンクとして貼る（タップで直接TJAnalyzerへ）。
+   長いURLがiPhone幅で横にはみ出さないよう折り返し、タップ領域も確保する */
+.tj-url{display:block;margin-top:4px;padding:10px 0;min-height:44px;
+  color:var(--accent);font-size:13.5px;font-weight:600;line-height:1.45;
+  text-decoration:underline;text-underline-offset:3px;
+  overflow-wrap:anywhere;word-break:break-all}
+.tj-url:active{opacity:.6}
+.tj-url:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(0,122,255,.45);border-radius:8px}
 a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 a.btn:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(0,122,255,.45)}
+
+/* 評価する譜面: 基本は検索枠だけ表示し、譜面リストは畳んでおく。
+   検索語を入れるか「すべて表示」を押すと譜面が出る（DOMの表示切替のみ） */
+.eval-list-tools{margin-top:10px}
+.eval-list-tools .btn{flex:none}
+
+/* フォーム入力用一覧: 普段は見出しだけ表示し、見出しタップで開閉する */
+button.section-toggle{display:flex;align-items:center;gap:6px;width:100%;
+  min-height:44px;margin:0;padding:6px 2px;border:0;background:transparent;
+  color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;
+  text-align:left;cursor:pointer;border-radius:10px;
+  transition:background-color .15s ease}
+button.section-toggle:active{background:var(--field)}
+button.section-toggle .st-count{font-size:12px;font-weight:600;color:var(--muted);
+  text-transform:none;letter-spacing:0;white-space:nowrap;
+  font-variant-numeric:tabular-nums}
+button.section-toggle .sg-chevron{margin-left:auto}
+button.section-toggle[aria-expanded="true"] .sg-chevron{transform:rotate(90deg)}
+@media (hover:hover) and (pointer:fine){
+  button.section-toggle:hover{background:var(--field)}
+}
 </style>
 </head>
 <body>
@@ -661,6 +690,12 @@ var scoredFilter = {type:"all", min:75};
 // 評価済み一覧で開いている点数グループ（score -> true）。普段は閉じて見出しだけ表示し、
 // 絞り込みを切り替えたら閉じた状態に戻す。表示だけの状態で保存はしない。
 var scoredOpen = {};
+// 評価する譜面リストを「すべて表示」で開いているか。普段は検索枠だけ表示し、
+// 検索語を入力したときは開閉状態にかかわらず該当譜面（＋同じチーム）を出す。
+// 表示だけの状態で保存はしない（開き直すと畳んだ状態から始まる）。
+var evalListOpen = false;
+// フォーム入力用一覧を開いているか。普段は見出しだけ表示し、タップで開く。
+var formListOpen = false;
 // アニメーション用（表示だけ。データや入力保持には影響しない）
 var modeInitialized = false, viewAnimTimer = null;
 var prevDist = null;              // 点数分布バーの直前の高さ（%）
@@ -929,7 +964,7 @@ var TUTORIAL_STEPS = [
    body:'<ol class="tut-steps">'+
      '<li><b>配布用JSONを読み込む</b><span>主催者から受け取った配布用JSONをファイルで開くか、「JSONを貼り付けて読み込む」に貼ってください。提出JSONを読み込むと、入力済みの評価も引き継がれます。</span></li>'+
      '<li><b>自分のチームと評価者名を設定</b><span>「あなたについて」で選んでください。自分のチームの譜面は評価対象から自動で外れます。</span></li>'+
-     '<li><b>点数・お気に入り・感想を入力</b><span>各譜面に点数を入れ、気に入ったら♥、必要なら感想を開いて書いて「保存」を押します。曲名・チーム名などで検索もできます。</span></li>'+
+     '<li><b>点数・お気に入り・感想を入力</b><span>「評価する譜面」は基本、検索枠だけが表示されます。曲名・チーム名などで検索すると該当譜面（同じチームの他の曲も一緒）が出るので、点数を入れ、気に入ったら♥、必要なら感想を開いて書いて「保存」を押してください。「すべて表示」を押すと全譜面を開けます。</span></li>'+
      '<li><b>見直す</b><span>「評価済み一覧」は点数ごとに閉じて表示され、見出しをタップすると開きます。行をタップすればその場で修正でき、お気に入りや点数で絞り込んで画像保存もできます。</span></li>'+
      '</ol>'},
   {kicker:"点数のルール", title:"点数の目安と制限",
@@ -944,7 +979,7 @@ var TUTORIAL_STEPS = [
      '<li>感想希望がONの譜面は、「自分の感想希望」もONにしていると感想が必須になります。</li></ul></div>'},
   {kicker:"提出と集計", title:"提出JSONを返して集計する",
    body:'<ol class="tut-steps">'+
-     '<li><b>評価者が提出する</b><span>評価が終わったら「提出用ファイルを出力」するか「提出JSONをコピー」して、主催者に送ってください。フォームへ手入力する場合は「フォーム入力用一覧」のTSVコピーが便利です。</span></li>'+
+     '<li><b>評価者が提出する</b><span>評価が終わったら「提出用ファイルを出力」するか「提出JSONをコピー」して、主催者に送ってください。フォームへ手入力する場合は、見出しをタップして開く「フォーム入力用一覧」のTSVコピーが便利です。</span></li>'+
      '<li><b>主催者が取り込む</b><span>「配布と回収」で提出ファイルをまとめて取り込むか、提出JSONを貼り付けます。自己チームへの評価は自動でスキップされ、同じ評価者の再提出は上書きされます。</span></li>'+
      '<li><b>集計を見る</b><span>順位は最低点除外平均順に表示され、チーム別集計や集計・感想一覧のCSV出力もできます。</span></li>'+
      '<li><b>TJAnalyzer形式に変換</b><span>主催者・評価者どちらのモードにもある「TJAnalyzer形式に変換」の枠で、現在のデータや、JSONファイル・貼り付けたJSONをTJAnalyzer形式のCSVに変換してダウンロード／コピーできます。変換CSVの本名義（evaluator_name）は枠内の入力欄で指定でき、初期値は「限界集落」です（空欄ならJSONの評価者名）。変換しても現在のデータは変わりません。</span></li>'+
@@ -1117,21 +1152,49 @@ function applyEvalSearch(){
   var keywords=searchKeywords(evalSearchVal), matched=0, total=0, direct=0, lastVisible=null;
   var targets=state.entries.filter(function(e){ return e.team!==me.team; });
   var shows=searchShows(targets,keywords);
+  // 基本は検索枠だけ表示する。譜面が出るのは、検索語を入力したとき
+  // （該当譜面＋同じチームの他曲）か、「すべて表示」で開いたときだけ。
+  // 行の表示/非表示を切り替えるだけなので、入力途中の点数・感想は消えない。
+  var listVisible=keywords.length>0 || evalListOpen;
   targets.forEach(function(e){
     var el=document.getElementById("entry-"+e.id);
     if(!el) return;
     total++;
-    var info=shows[e.id], mate=info.show && !info.direct && keywords.length>0;
-    el.classList.toggle("hidden",!info.show);
+    var info=shows[e.id], show=listVisible && info.show;
+    var mate=show && !info.direct && keywords.length>0;
+    el.classList.toggle("hidden",!show);
     el.classList.toggle("team-mate",mate);
     var badge=document.getElementById("eval-sameteam-"+e.id);
     if(badge) badge.classList.toggle("hidden",!mate);
     el.style.borderBottom="";
-    if(info.show){ matched++; lastVisible=el; }
+    if(show){ matched++; lastVisible=el; }
     if(info.direct && keywords.length) direct++;
   });
   if(lastVisible) lastVisible.style.borderBottom="0";
   updateSearchUI("eval",evalSearchVal,matched,total,keywords,direct);
+  if(!keywords.length){
+    var c=document.getElementById("evalSearchCount");
+    if(c) c.textContent = evalListOpen
+      ? "全"+total+"件を表示中"
+      : "全"+total+"件（検索するか「すべて表示」を押すと譜面が出ます）";
+  }
+  var btn=document.getElementById("evalListToggle");
+  if(btn){
+    btn.textContent=evalListOpen ? "一覧を閉じる" : "すべて表示（"+total+"件）";
+    btn.setAttribute("aria-expanded", listVisible?"true":"false");
+  }
+}
+// 「すべて表示」／「一覧を閉じる」。押した結果がそのまま見た目になるよう、
+// 検索中だった場合は検索語も消して、全件表示か非表示のどちらかにする
+// （検索欄の×で消した場合は、開閉状態はそのまま保たれる）。
+function toggleEvalList(){
+  evalListOpen=!evalListOpen;
+  if(evalSearchVal){
+    evalSearchVal="";
+    var input=document.getElementById("evalSearch");
+    if(input) input.value="";
+  }
+  applyEvalSearch();
 }
 function onOrgSearch(v){ orgSearchVal=v; applyOrgSearch(); }
 function onEvalSearch(v){ evalSearchVal=v; applyEvalSearch(); }
@@ -1276,14 +1339,4 @@ function sanitizeCompetitionData(entries, evaluations){
       teamNo:String(e.teamNo==null?"":e.teamNo),
       team:String(e.team||"（チーム未設定）"),
       song:String(e.song||""), artist:String(e.artist||""),
-      compName:String(e.compName||""), intention:String(e.intention||""),
-      requestComment:!!e.requestComment});
-  });
-  var outEvals=[];
-  (Array.isArray(evaluations)?evaluations:[]).forEach(function(ev){
-    if(!ev || typeof ev!=="object") return;
-    var entryId=(typeof ev.entryId==="string" && remap[ev.entryId])?remap[ev.entryId]:ev.entryId;
-    if(!used[entryId]) return;
-    var score=Number(ev.score);
-    if(!isFinite(score)) return;
-    outEvals.p
+      compName:String(e.compName||""), intention:String(e.intenti
