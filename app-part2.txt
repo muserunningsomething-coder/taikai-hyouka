@@ -1,62 +1,4 @@
-;
-    var info=shows[e.id], mate=info.show && !info.direct && keywords.length>0;
-    el.classList.toggle("hidden",!info.show);
-    el.classList.toggle("team-mate",mate);
-    var badge=document.getElementById("eval-sameteam-"+e.id);
-    if(badge) badge.classList.toggle("hidden",!mate);
-    el.style.borderBottom="";
-    if(info.show){ matched++; lastVisible=el; }
-    if(info.direct && keywords.length) direct++;
-  });
-  if(lastVisible) lastVisible.style.borderBottom="0";
-  updateSearchUI("eval",evalSearchVal,matched,total,keywords,direct);
-}
-function onOrgSearch(v){ orgSearchVal=v; applyOrgSearch(); }
-function onEvalSearch(v){ evalSearchVal=v; applyEvalSearch(); }
-function clearSearch(which){
-  var input=document.getElementById(which+"Search");
-  if(which==="org"){ orgSearchVal=""; if(input) input.value=""; applyOrgSearch(); }
-  else { evalSearchVal=""; if(input) input.value=""; applyEvalSearch(); }
-  if(input) input.focus();
-}
-
-// ---- 集計 ----
-function statsFor(entry){
-  var scores=[], fav=0, total=0;
-  state.evaluations.forEach(function(ev){
-    if(ev.entryId===entry.id){ scores.push(ev.score); total+=ev.score; if(ev.favorite) fav++; }
-  });
-  var n=scores.length, trimmed=null, median=null, avg=null, sd=null, min=null;
-  if(n>0){
-    var sorted=scores.slice().sort(function(a,b){return a-b;});
-    min=sorted[0];
-    median = n%2 ? sorted[(n-1)/2] : (sorted[n/2-1]+sorted[n/2])/2;
-    avg = total/n;
-    var v=0; scores.forEach(function(s){ v+=(s-avg)*(s-avg); }); sd=Math.sqrt(v/n);
-    trimmed = n===1 ? scores[0] : (total-min)/(n-1);
-  }
-  return {entry:entry,n:n,total:total,fav:fav,trimmed:trimmed,median:median,avg:avg,sd:sd,min:min};
-}
-function classify(avg){
-  if(avg==null) return "—";
-  if(avg>=90) return "4"; if(avg>=85) return "3.5"; if(avg>=80) return "3";
-  if(avg>=75) return "2.5"; if(avg>=70) return "2"; if(avg>=65) return "1.5";
-  if(avg>=60) return "1"; return "0";
-}
-function ranked(){
-  var arr = state.entries.map(statsFor);
-  arr.sort(function(a,b){
-    if((a.trimmed==null)!==(b.trimmed==null)) return a.trimmed==null?1:-1;
-    if(a.trimmed!==b.trimmed) return b.trimmed-a.trimmed;
-    if(a.total!==b.total) return b.total-a.total;
-    if(a.fav!==b.fav) return b.fav-a.fav;
-    return (b.median||0)-(a.median||0);
-  });
-  return arr;
-}
-
-
-var INITIAL_TSV = "1\t三国同盟\tふたりぼっち音楽隊\t猫舘こたつ feat.初音ミク\t伊藤 太利亜(いとう ふとりあ)\n1\t三国同盟\tYour Left My Right\tOfficialAz3 feat.Hodong\t独田 逸茂(ひとりだ いつも)\n1\t三国同盟\tBEASTMODE\tnum feat.歌愛ユキ\t日替乱智 本井孝郎(ひがわりらんち ほいこうろう)\n2\tアルティメット・ヒトリボッチ\tULTRA C\tGiga & TeddyLoid feat.鏡音リン・鏡音レン\tバンバンtja作成太郎\n3\t三 大 小 僧\tスマイル\t大漠波新 feat.初音ミク・重音テト\tねぼすけ小僧\n3\t三 大 小 僧\tat\t黒魔 feat. 鏡音リン\tいたずら小僧\n3\t三 大 小 僧\tThe plan of hyper-jacking fading memories□\t浮遊霊 feat.初音ミク, カゼヒキ, 重音テト, 花奏, セレスト\tじゃがいも小僧\n4\t月面倉庫\tノーウェアエレベータ\tかめりあ feat.初音ミク\t冷やし中華の季節\n5\tダニングクルーガー効果の曲線\t好きな隙間\tABM feat. 音街ウナ\t馬鹿の山\n5\tダニングクルーガー効果の曲線\tJADE\tnatsu feat. 初音ミク\t絶望の谷\n5\tダニングクルーガー効果の曲線\tEarth Sci.\tParang feat.初音ミク\t啓蒙の坂\n6\t繰り返すこと\tぐちゃぐちゃ冥王星\trotten D feat.ナースロボ＿タイプT\tぐちゃぐちゃ\n6\t繰り返すこと\tシンギュラリラリ\tさたぱんP\tラリラリ\n7\tシゴロ\trollback/Q\tariiol feat.ナースロボ＿タイプT\t6でなし\n7\tシゴロ\tjigoku\tイルマ feat.初音ミク\t4ね\n7\tシゴロ\tハイパーインフレーション・マーセナリースクラッパー\tasanuko feat.音街ウナ\t5み\n8\tチーム親友\tドラゴンブレイン\tChenomio feat.重音テト\tブレイン欠席\n8\tチーム親友\t電脳症\tニルアドミラリ feat. 初音ミク\t電脳出席\n9\tファイブボンバー\t月に埋葬されている\tいさな! feat.初音ミク\t闘争鯖の譜面 5つ答えよ\n10\tTeam お姉さん\tはか\tWa!ter×Kakuly feat.初音ミク, 音街ウナ, 歌愛ユキ, flower, IA, 裏命, 可不, 星界\t激エロお姉さん\n10\tTeam お姉さん\t時ノ旅ビト\tDJ Raisei & RYOQUCHA(feat.重音テト)\t超絶お金持ちのSMプレイ好きお姉さま\n10\tTeam お姉さん\tHOWYOULEFTME\tKokomochi feat. 重音テト\tレズビアンのおじいさん\n11\t文字ブレード最強文字3選\t零色少女\t彩色 feat. 初音ミク\t伎(行書体)\n11\t文字ブレード最強文字3選\tにゅー！支配者のキャロル🌸🗡️🐙\t藤原ハガネ feat.里石ユカ\t}(明朝体)\n11\t文字ブレード最強文字3選\tGen-χ\t∀S∀ feat.重音テト\tfont-size: -50000px;\n12\t令和ロマン\tDeath Philosophy\tMonarX & roər feat.初音ミク\t梅井ケムリ\n12\t令和ロマン\tデロデロデロデ\tcosMo＠暴走P feat.初音ミク\t竹井ケムリ\n12\t令和ロマン\tまだ、幽霊\t瀬名 水紀 ・ ついなちゃん\t松井ケムリ\n13\tチーム花見\tいつまでたってもテイカー (feat. 重音テト)\tmachisha\t上野公園\n14\t身体は逃走を求める\tGate of Future\tV/R Converters\t遅延\n14\t身体は逃走を求める\t_____________オ\tマキシウキョウ feat. 重音テト\t失格\n14\t身体は逃走を求める\tCollapsar\tN_dog feat.初音ミク\t失踪\n15\t全 チ ー ム 潰 す\t夏の幽霊\tハコマッチ!!!! feat.GUMI\t未練たらたらの幽霊\n15\t全 チ ー ム 潰 す\tパレット\tszri feat. 亜音サイコ\t死ねにちは\n15\t全 チ ー ム 潰 す\tGemI'n'I\tnogi feat.鏡音リン・レン\tGemini\n16\t神楽坂\tStep Together\t西島尊大\t西川口\n17\tSHOWS\t幻肢\t湯煎白雪 feat.小春六花\t消臭\n17\tSHOWS\tギャル de NIGHT ～愛のトマティーナ～\tlapix・TAK・MARON feat.初音ミク\tショウ君\n18\tBaug/F\tキミになっていく！\tOSTER project feat.小春六花 & 花隈千冬\tFm7(♭5,9)omit3\n19\t( ´_ゝ｀)ﾌｰﾝ\tローテック・ライフ\tいなが(処理落ちP) feat.初音ミク\tうおw\n20\t超・自由律俳句\tlens\tKAIRUI + Airuei feat.初音ミク\tデカいカニ デカカニ ⁉️\n20\t超・自由律俳句\t三角標\tJuka_Box feat. 可不\t🔍東京の山 どこ教えて by姉\n20\t超・自由律俳句\tロストフロスト\t一筆かもめ feat.音街ウナ\tかなり えずき\n21\tおっとっとの形\tACCELERATION OF HEART-BEAT\tTanchiky feat.小春六花\tゲンシグラードン\n21\tおっとっとの形\t足んないわ\tRuliea feat.重音テトSV , ゲキヤク\t超新星ペテルギウス・ファイナルキャノン\n21\tおっとっとの形\t彼岸の一室、赤い少女と花園\tかふぃ feat.可不 ナースロボ＿タイプT\t悪魔龍 ダークマスターズ\n22\t誰の台詞？\tご主人様、ロックのお時間にございます\tNeru feat.鏡音リン、鏡音レン\tジョジョの奇妙な冒険\n22\t誰の台詞？\tユーエフオーにさらわれたい\tタケノコ少年 feat.初音ミク\t学園アイドルマスター\n22\t誰の台詞？\t割れワレ\t眠田峯 feat. 重音テト\tケントゥリア\n23\tリネア・クイグリー\tタナトス\t廻転楕円体 feat.初音ミク\t栗原子公\n23\tリネア・クイグリー\t只の二乗\t星尘Infinity\ttripleS\n23\tリネア・クイグリー\t祝言\t暁 ゲン feat.花響琴\tエグルトン\n24\tBACKROOMS\tミクるミク未来\tテオドール\tsmiler\n25\t転生したら鍛冶屋でした ～追放されたけどtjaで最強の剣を作って配ってバズりまくり～\t縒紗夜綺\t井荷麻奈実\tおすそわ剣、ドーソ\n25\t転生したら鍛冶屋でした ～追放されたけどtjaで最強の剣を作って配ってバズりまくり～\tミ゛ッ。し゜ンぐ▶ナ゛ン゛バー???▼?\tさたぱんP feat.初音ミク\tドパ剣、Swort動画\n26\tMechartnic\tMechanical White\t心象\t機械仕掛けの創作譜面ジャー\n27\tこの列ぼっちに厳しいよ地帯\tExit to\tSingh feat.足立レイ\tアナ雪って響きエッチだよねおじさん\n28\tこんにちは\t羽化未遂\t志乃々芽らいか feat.知声\t今日はいい天気ですね。\n28\tこんにちは\tTexture.\tMerina.\tお仕事は何されてますか。\n28\tこんにちは\tカエルのおどり\tきくお\t昨日の休日は何をされてましたか。";
+?▼?\tさたぱんP feat.初音ミク\tドパ剣、Swort動画\n26\tMechartnic\tMechanical White\t心象\t機械仕掛けの創作譜面ジャー\n27\tこの列ぼっちに厳しいよ地帯\tExit to\tSingh feat.足立レイ\tアナ雪って響きエッチだよねおじさん\n28\tこんにちは\t羽化未遂\t志乃々芽らいか feat.知声\t今日はいい天気ですね。\n28\tこんにちは\tTexture.\tMerina.\tお仕事は何されてますか。\n28\tこんにちは\tカエルのおどり\tきくお\t昨日の休日は何をされてましたか。";
 function initialCompetition(){
   var entries=[];
   INITIAL_TSV.split("\n").forEach(function(line){
@@ -808,16 +750,50 @@ function renderEval(){
   h += '<span class="note">自分の評価だけを含むJSONを主催者に送ってください。ファイルが出力できない場合は「提出JSONをコピー」でコピーし、メモやメッセージに貼って送る／別端末の「JSONを貼り付けて読み込む」に貼って引き継げます</span>';
   h += '<button class="btn sub" onclick="var el=document.getElementById(\'formList\');if(el)el.scrollIntoView()">フォーム入力用一覧へ</button></div></div>';
 
-  // 評価済み一覧（点数降順）: 曲名と点数だけを点数ごとにまとめ、被り数を表示
+  // 評価済み一覧（点数降順）: 曲名と点数だけを点数ごとにまとめ、被り数を表示。
+  // 絞り込み（すべて／お気に入りのみ／○点以上）は表示だけを絞り、
+  // 被り数は絞り込み前の全使用回数で数え続ける（×n は表示件数）。
   if(mine.length){
     var maxScore=Math.max.apply(null,scores);
-    var sorted=mine.filter(function(ev){ return !!entryById(ev.entryId); })
-                   .sort(function(a,b){return b.score-a.score;});
+    var sorted=sortedScoredRows();
     var dupCounts={};
     sorted.forEach(function(ev){ dupCounts[ev.score]=(dupCounts[ev.score]||0)+1; });
+    var filtered=sorted.filter(matchesScoredFilter);
+    var filteredCounts={};
+    filtered.forEach(function(ev){
+      filteredCounts[ev.score]=(filteredCounts[ev.score]||0)+1; });
     h += '<h2 class="scored-heading">評価済み一覧（点数降順）</h2><div class="card scored-card">';
+    // 絞り込みチップ＋件数＋画像保存
+    h += '<div class="scored-tools"><div class="filter-row" role="group" aria-label="評価済み一覧の絞り込み">';
+    h += '<button type="button" class="chip'+(scoredFilter.type==="all"?" on":"")+
+      '" id="scoredChipAll" aria-pressed="'+(scoredFilter.type==="all")+
+      '" onclick="setScoredFilter(\'all\')">すべて</button>';
+    h += '<button type="button" class="chip'+(scoredFilter.type==="fav"?" on":"")+
+      '" id="scoredChipFav" aria-pressed="'+(scoredFilter.type==="fav")+
+      '" onclick="setScoredFilter(\'fav\')"><span class="heart" aria-hidden="true">♥</span> お気に入りのみ</button>';
+    h += '<select class="chip-select'+(scoredFilter.type==="min"?" on":"")+
+      '" id="scoredMinSelect" aria-label="点数で絞り込み" onchange="setScoredMinFilter(this.value)">';
+    h += '<option value=""'+(scoredFilter.type!=="min"?" selected":"")+'>点数以上</option>';
+    [60,65,70,75,80,85,90].forEach(function(n){
+      h += '<option value="'+n+'"'+
+        (scoredFilter.type==="min"&&scoredFilter.min===n?" selected":"")+'>'+n+'点以上</option>';
+    });
+    h += '</select></div>';
+    h += '<div class="scored-actions"><span class="scored-count">'+
+      (scoredFilter.type==="all"
+        ? sorted.length+'件'
+        : filtered.length+'件 / 全'+sorted.length+'件')+'</span>'+
+      '<button type="button" class="btn small" onclick="saveScoredImage()">画像で保存</button></div>';
+    h += '<div class="status" id="scoredImageStatus" aria-live="polite"></div></div>';
+    if(!filtered.length){
+      h += '<div class="scored-empty">'+
+        (scoredFilter.type==="fav" ? 'お気に入りの評価はまだありません。'
+         : scoredFilter.type==="min" ? scoredFilter.min+'点以上の評価はまだありません。'
+         : '表示できる評価がありません。')+
+        '<br>「すべて」を押すと全件表示に戻ります。</div>';
+    }
     var prevScore=null;
-    sorted.forEach(function(ev){
+    filtered.forEach(function(ev){
       var e=entryById(ev.entryId);
       if(ev.score!==prevScore){
         if(prevScore!==null) h += '</div>';
@@ -831,7 +807,7 @@ function renderEval(){
           : "被り "+c+" / "+limit+"・あと"+(limit-c)+"回使えます";
         h += '<div class="scoregroup"><div class="scoregroup-head'+headCls+'">'+
           '<span class="sg-score">'+ev.score+'点</span>'+
-          '<span class="sg-count">×'+c+'</span>'+
+          '<span class="sg-count">×'+filteredCounts[ev.score]+'</span>'+
           '<span class="sg-limit">'+limitText+'</span></div>';
       }
       var cls=(ev.favorite?"fav ":"")+(ev.score===maxScore?"maxscore":"");
@@ -857,9 +833,11 @@ function renderEval(){
       }
     });
     if(prevScore!==null) h += '</div>';
-    h += '<div class="note scored-note">点数ごとにまとめ、見出しに被り数（×n）を表示しています'+
+    h += '<div class="note scored-note">点数ごとにまとめ、見出しに件数（×n）を表示しています'+
+      (scoredFilter.type!=="all" ? '（絞り込み中は×nが表示件数、「被り」はその点数の全使用回数）' : '')+
       (dupLimit()>0 ? '（上限までの残りも表示。あと1回で上限はオレンジ、上限到達は赤）' : '（点数かぶりの制限はありません）')+
-      '。赤字＝お気に入り、太字＝自分の最高点。行をタップするとその場で点数・お気に入り・感想を修正できます。</div></div>';
+      '。赤字＝お気に入り、太字＝自分の最高点。行をタップするとその場で点数・お気に入り・感想を修正できます。'+
+      '「画像で保存」は、今表示している絞り込み結果をPNG画像にします。</div></div>';
   }
 
   // 評価対象
@@ -1162,6 +1140,301 @@ function copySubmission(){
       ? "コピーして主催者に送るか、別端末（ホーム画面アプリ等）の評価者モード「JSONを貼り付けて読み込む」に貼ると、評価がそのまま引き継がれます。"
       : "注意: あなたの評価はまだ0件です。点数を保存してからコピーしてください。"),
     true);
+}
+
+// ---- 評価済み一覧の絞り込みと画像保存 ----
+// 一覧表示と画像で同じ並び・同じ絞り込みを使うため、行の取得を共通化する。
+function sortedScoredRows(){
+  return myEvaluations()
+    .filter(function(ev){ return !!entryById(ev.entryId); })
+    .sort(function(a,b){ return b.score-a.score; });
+}
+function matchesScoredFilter(ev){
+  if(scoredFilter.type==="fav") return !!ev.favorite;
+  if(scoredFilter.type==="min") return ev.score>=scoredFilter.min;
+  return true;
+}
+function scoredFilterLabel(){
+  if(scoredFilter.type==="fav") return "お気に入りのみ";
+  if(scoredFilter.type==="min") return scoredFilter.min+"点以上";
+  return "すべて";
+}
+function rerenderScored(focusId){
+  var y=window.scrollY||window.pageYOffset||0;
+  render();
+  window.scrollTo(0,y);
+  var el=focusId?document.getElementById(focusId):null;
+  if(el&&el.focus){
+    try{ el.focus({preventScroll:true}); }catch(e){ el.focus(); }
+  }
+}
+function setScoredFilter(type){
+  scoredFilter.type=type;
+  rerenderScored(type==="fav"?"scoredChipFav":"scoredChipAll");
+}
+function setScoredMinFilter(v){
+  var n=parseInt(v,10);
+  if(!isFinite(n)) return;
+  scoredFilter={type:"min",min:n};
+  rerenderScored("scoredMinSelect");
+}
+function setScoredImageStatus(msg,isErr){
+  var el=document.getElementById("scoredImageStatus");
+  if(el){
+    el.textContent=msg;
+    el.className="status"+(isErr?" err":"");
+  }
+}
+// canvas用: 幅に収まらない文字列を「…」で省略する（絵文字を割らない）
+function canvasTruncate(ctx,text,maxW){
+  text=String(text==null?"":text);
+  if(ctx.measureText(text).width<=maxW) return text;
+  var chars=Array.from(text);
+  while(chars.length && ctx.measureText(chars.join("")+"…").width>maxW)
+    chars.pop();
+  return chars.join("")+"…";
+}
+function canvasRoundRect(ctx,x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.lineTo(x+w-r,y); ctx.arcTo(x+w,y,x+w,y+r,r);
+  ctx.lineTo(x+w,y+h-r); ctx.arcTo(x+w,y+h,x+w-r,y+h,r);
+  ctx.lineTo(x+r,y+h); ctx.arcTo(x,y+h,x,y+h-r,r);
+  ctx.lineTo(x,y+r); ctx.arcTo(x,y,x+r,y,r);
+  ctx.closePath();
+}
+// 絞り込み結果を幅1080pxのPNG用canvasに描く（外部ライブラリなし）。
+// 明るい背景で固定し、共有・印刷でも読みやすくする。
+function drawScoredImage(rows,totalCount){
+  var W=1080,PAD=64,CW=W-PAD*2;
+  var FONT='-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Segoe UI",sans-serif';
+  var now=new Date();
+  var dateText=now.getFullYear()+"年"+(now.getMonth()+1)+"月"+now.getDate()+"日";
+  var sum=0,favCount=0,maxScore=null;
+  rows.forEach(function(ev){
+    sum+=ev.score;
+    if(ev.favorite) favCount++;
+    if(maxScore===null||ev.score>maxScore) maxScore=ev.score;
+  });
+  var avg=rows.length?sum/rows.length:null;
+  // 全使用回数（被り）は絞り込み前で数える
+  var dupCounts={};
+  sortedScoredRows().forEach(function(ev){
+    dupCounts[ev.score]=(dupCounts[ev.score]||0)+1; });
+  // 点数ごとにグループ化（rowsは点数降順）
+  var groups=[],cur=null;
+  rows.forEach(function(ev){
+    if(!cur||cur.score!==ev.score){
+      cur={score:ev.score,rows:[],dup:dupCounts[ev.score]||0};
+      groups.push(cur);
+    }
+    cur.rows.push(ev);
+  });
+  var ROW_H=66,GROUP_H=74,GROUP_GAP=26;
+  var headerH=64+72+48+52+30;   // 大会名＋評価者/日付＋条件＋余白
+  var bodyH=0;
+  groups.forEach(function(g,i){
+    bodyH+=(i?GROUP_GAP:0)+GROUP_H+g.rows.length*ROW_H;
+  });
+  var footerH=44+52+64;         // 区切り＋統計＋下余白
+  var H=Math.max(640,headerH+bodyH+footerH);
+  var canvas=document.createElement("canvas");
+  canvas.width=W; canvas.height=H;
+  var ctx=canvas.getContext("2d");
+  ctx.fillStyle="#FFFFFF"; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle="#007AFF"; ctx.fillRect(0,0,W,10);
+  ctx.textBaseline="top";
+  var y=64;
+  // 大会名
+  ctx.fillStyle="#000000"; ctx.font="800 56px "+FONT; ctx.textAlign="left";
+  ctx.fillText(canvasTruncate(ctx,state.name||"大会",CW),PAD,y);
+  y+=72;
+  // 評価者名（チーム）・日付（1行目）と絞り込み条件・件数（2行目）。
+  // 1行に詰めると日付が省略されてしまうため分ける。
+  var who=(me.name||"評価者")+(me.team?"（"+me.team+"）":"");
+  ctx.fillStyle="#6E6E73"; ctx.font="600 33px "+FONT;
+  ctx.fillText(canvasTruncate(ctx,who+"　／　"+dateText,CW),PAD,y);
+  y+=48;
+  ctx.fillStyle="#007AFF"; ctx.font="700 33px "+FONT;
+  ctx.fillText(canvasTruncate(ctx,
+    scoredFilterLabel()+"（"+rows.length+"件）・点数降順",CW),PAD,y);
+  y+=52;
+  ctx.fillStyle="#E5E5EA"; ctx.fillRect(PAD,y+14,CW,2);
+  y+=30;
+  // 点数グループと行（点数 曲名 ♥）
+  groups.forEach(function(g,gi){
+    if(gi) y+=GROUP_GAP;
+    ctx.fillStyle="#007AFF";
+    canvasRoundRect(ctx,PAD,y+14,9,42,4); ctx.fill();
+    ctx.textAlign="left";
+    ctx.fillStyle="#000000"; ctx.font="800 42px "+FONT;
+    var head=g.score+"点";
+    ctx.fillText(head,PAD+26,y+8);
+    var hx=PAD+26+ctx.measureText(head).width+16;
+    ctx.fillStyle="#8A8A8E"; ctx.font="700 33px "+FONT;
+    var cnt="×"+g.rows.length+
+      (g.dup!==g.rows.length?"（被り "+g.dup+"回）":"");
+    ctx.fillText(cnt,hx,y+16);
+    y+=GROUP_H;
+    g.rows.forEach(function(ev,ri){
+      var e=entryById(ev.entryId);
+      var song=e?e.song:"";
+      // 点数（右揃え）
+      ctx.textAlign="right";
+      ctx.fillStyle="#000000"; ctx.font="800 38px "+FONT;
+      ctx.fillText(String(ev.score),PAD+122,y+9);
+      // 曲名（お気に入りは赤、最高点は太字、長ければ省略）
+      ctx.textAlign="left";
+      ctx.fillStyle=ev.favorite?"#D92D20":"#1C1C1E";
+      ctx.font=(ev.score===maxScore?"800 ":"600 ")+"38px "+FONT;
+      ctx.fillText(canvasTruncate(ctx,song,CW-150-64),PAD+150,y+9);
+      // お気に入り
+      if(ev.favorite){
+        ctx.textAlign="center";
+        ctx.fillStyle="#FF3B30"; ctx.font="400 46px "+FONT;
+        ctx.fillText("♥",W-PAD-26,y+4);
+      }
+      y+=ROW_H;
+      if(ri<g.rows.length-1){
+        ctx.fillStyle="#EDEDF0"; ctx.fillRect(PAD+26,y-1,CW-26,2);
+      }
+    });
+  });
+  // フッター: 件数・平均など
+  y+=22;
+  ctx.fillStyle="#E5E5EA"; ctx.fillRect(PAD,y,CW,2);
+  y+=22;
+  var foot=rows.length+"件（全"+totalCount+"件）・平均"+
+    (avg===null?"—":avg.toFixed(1))+"点・お気に入り"+favCount+
+    "件・最高"+(maxScore===null?"—":maxScore)+"点";
+  ctx.textAlign="left";
+  ctx.fillStyle="#48484A"; ctx.font="700 29px "+FONT;
+  ctx.fillText(canvasTruncate(ctx,foot,CW),PAD,y);
+  return canvas;
+}
+function dataUrlToBlob(dataUrl){
+  var parts=dataUrl.split(",");
+  var mime=(parts[0].match(/:(.*?);/)||[])[1]||"image/png";
+  var bin=atob(parts[1]||"");
+  var bytes=new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+  return new Blob([bytes],{type:mime});
+}
+// 画像モーダル: 長押し保存を主経路にし、共有／ダウンロードも試せるようにする。
+// iOSのホーム画面アプリ等ではダウンロードが無反応になることがあるため、
+// ボタンを押したら必ずステータス／トーストで反応を返す。
+function showScoredImageModal(dataUrl,blob,filename,rowsCount){
+  var root=document.getElementById("modalRoot");
+  var file=null,canShare=false;
+  try{
+    if(blob&&typeof File==="function"){
+      file=new File([blob],filename,{type:"image/png"});
+      canShare=!!(navigator.canShare&&navigator.share&&
+        navigator.canShare({files:[file]}));
+    }
+  }catch(e){ file=null; canShare=false; }
+  root.innerHTML='<div class="modal-back"><div class="modal image-modal" role="dialog" aria-modal="true" aria-label="評価済み一覧の画像">'+
+    '<h3>評価済み一覧の画像</h3>'+
+    '<div class="note modal-note"></div>'+
+    '<div class="image-preview"><img id="scoredImagePreview" alt=""></div>'+
+    '<div class="status" id="imageModalStatus" aria-live="polite"></div>'+
+    '<div class="acts'+(canShare?"":" two")+'" style="margin-top:10px">'+
+    (canShare?'<button class="btn" id="imageShare">共有する</button>':"")+
+    '<button class="btn '+(canShare?"sub":"")+'" id="imageDownload">ダウンロード</button>'+
+    '<button class="btn sub" id="imageClose">閉じる</button></div></div></div>';
+  root.querySelector(".modal-note").textContent=
+    scoredFilterLabel()+"・"+rowsCount+"件の画像です。"+
+    "画像を長押しすると「写真に保存」できます。"+
+    "うまくいかない場合は"+(canShare?"「共有する」や":"")+
+    "「ダウンロード」も試してください。";
+  var img=document.getElementById("scoredImagePreview");
+  img.src=dataUrl;
+  img.alt="評価済み一覧の画像（"+scoredFilterLabel()+"・"+rowsCount+"件）";
+  var back=root.querySelector(".modal-back"),closing=false;
+  function onKey(ev){ if(ev.key==="Escape") close(); }
+  document.addEventListener("keydown",onKey);
+  function close(){
+    if(closing) return;
+    closing=true;
+    document.removeEventListener("keydown",onKey);
+    if(reducedMotion()){ root.innerHTML=""; return; }
+    back.classList.add("closing");
+    setTimeout(function(){ root.innerHTML=""; },180);
+  }
+  function setModalStatus(msg,isErr){
+    var st=document.getElementById("imageModalStatus");
+    if(st){ st.textContent=msg; st.className="status"+(isErr?" err":""); }
+  }
+  if(canShare){
+    document.getElementById("imageShare").onclick=function(){
+      setModalStatus("共有画面を開いています…");
+      try{
+        navigator.share({files:[file],
+          title:(state.name||"大会")+" 評価済み一覧（"+scoredFilterLabel()+"）"})
+        .then(function(){ setModalStatus("共有しました"); })
+        .catch(function(err){
+          if(err&&err.name==="AbortError")
+            setModalStatus("共有をキャンセルしました。画像の長押しでも保存できます");
+          else{
+            setModalStatus("共有できませんでした。画像を長押しして「写真に保存」してください",true);
+            showToast("共有できませんでした。画像を長押しで保存してください",true);
+          }
+        });
+      }catch(e){
+        setModalStatus("共有できませんでした。画像を長押しして「写真に保存」してください",true);
+        showToast("共有できませんでした。画像を長押しで保存してください",true);
+      }
+    };
+  }
+  document.getElementById("imageDownload").onclick=function(){
+    var ok=false,url=null;
+    try{
+      var a=document.createElement("a");
+      url=blob?URL.createObjectURL(blob):dataUrl;
+      a.href=url; a.download=filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      ok=true;
+    }catch(e){ ok=false; }
+    if(url&&blob) setTimeout(function(){ URL.revokeObjectURL(url); },4000);
+    if(ok){
+      setModalStatus("ダウンロードを開始しました。保存できない場合は、画像を長押しして「写真に保存」してください");
+      showToast("画像のダウンロードを開始しました");
+    }else{
+      setModalStatus("ダウンロードできませんでした。画像を長押しして「写真に保存」してください",true);
+      showToast("ダウンロードできませんでした。画像を長押しで保存してください",true);
+    }
+  };
+  document.getElementById("imageClose").onclick=close;
+  back.onclick=function(ev){ if(ev.target===this) close(); };
+  setModalStatus("画像を長押しすると保存できます");
+}
+function saveScoredImage(){
+  var all=sortedScoredRows();
+  var rows=all.filter(matchesScoredFilter);
+  if(!rows.length){
+    var msg="表示中の評価が0件のため、画像を作成できません。絞り込みを変えてください";
+    setScoredImageStatus(msg,true);
+    showToast(msg,true);
+    return;
+  }
+  try{
+    var canvas=drawScoredImage(rows,all.length);
+    var dataUrl=canvas.toDataURL("image/png");
+    var blob=null;
+    try{ blob=dataUrlToBlob(dataUrl); }catch(e){ blob=null; }
+    var now=new Date();
+    var stamp=now.getFullYear()+
+      ("0"+(now.getMonth()+1)).slice(-2)+("0"+now.getDate()).slice(-2);
+    var filename=sanitizeFile(state.name)+"_評価済み_"+
+      sanitizeFile(scoredFilterLabel())+"_"+stamp+".png";
+    setScoredImageStatus("画像を作成しました（"+scoredFilterLabel()+"・"+
+      rows.length+"件）。表示された画像を長押しすると保存できます");
+    showScoredImageModal(dataUrl,blob,filename,rows.length);
+  }catch(e){
+    var emsg="エラー: 画像を作成できませんでした。もう一度お試しください";
+    setScoredImageStatus(emsg,true);
+    showToast(emsg,true);
+  }
 }
 init();
 </script>
