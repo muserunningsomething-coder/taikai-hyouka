@@ -1,4 +1,14 @@
-ush({evaluator:String(ev.evaluator||""),
+on||""),
+      requestComment:!!e.requestComment});
+  });
+  var outEvals=[];
+  (Array.isArray(evaluations)?evaluations:[]).forEach(function(ev){
+    if(!ev || typeof ev!=="object") return;
+    var entryId=(typeof ev.entryId==="string" && remap[ev.entryId])?remap[ev.entryId]:ev.entryId;
+    if(!used[entryId]) return;
+    var score=Number(ev.score);
+    if(!isFinite(score)) return;
+    outEvals.push({evaluator:String(ev.evaluator||""),
       evaluatorTeam:String(ev.evaluatorTeam||""), entryId:entryId,
       score:Math.min(100,Math.max(0,Math.round(score))),
       comment:String(ev.comment||""), favorite:!!ev.favorite});
@@ -339,6 +349,8 @@ function applyCompetitionJSON(d, isEval, onApplied){
            entries:clean.entries,evaluations:incomingEvals};
     drafts={}; commentOpen={}; editingId=null; editDraft=null; editCommentOpen=false;
     scoredOpen={}; // 読み込んだデータは評価済み一覧を閉じた状態から表示する
+    // 評価する譜面は検索枠だけ、フォーム入力用一覧は見出しだけの状態に戻す
+    evalListOpen=false; formListOpen=false; formCommentOpen={}; evalSearchVal="";
     var msg="読み込み完了: "+teams().length+"チーム / "+state.entries.length+"譜面 / 評価"+state.evaluations.length+"件";
     var evs=evaluators();
     if(incomingEvals.length && evs.length===1){
@@ -587,7 +599,7 @@ function tjResultHTML(){
     '<button class="btn small" onclick="downloadTJ()">CSVをダウンロード</button>'+
     '<button class="btn sub small" onclick="copyTJ()">CSVをコピー（表示）</button></div>'+
     '<div class="note tj-guide">ダウンロードしたCSVをこのページの『CSVを読み込む』で開いてください。'+
-    '下の「TJAnalyzer（Participant）を開く」から新しいタブで開けます。</div>';
+    '下の「TJAnalyzer（Participant）を開く」ボタンかURLから、新しいタブで直接開けます。</div>';
 }
 // 主催者・評価者どちらのモードからでも使えるよう、同じ枠を両方に置く。
 // ファイル選択・貼り付けの変換は、譜面が未読み込みでも使える。
@@ -609,8 +621,9 @@ function tjAnalyzerHTML(which){
   h+='<div class="row"><button class="btn sub small" onclick="convertTJPaste(\''+which+'\')">貼り付けたJSONを変換</button></div></details>';
   h+='<div class="status'+(tjStatus.indexOf("エラー")===0?" err":"")+'" id="tjStatus-'+which+'" aria-live="polite">'+esc(tjStatus)+'</div>';
   h+='<div class="tj-result" id="tjResult-'+which+'">'+tjResultHTML()+'</div>';
-  h+='<div class="row tj-open-row"><a class="btn sub" href="https://tjanalyzer-next.revaty.workers.dev/?mode=participant" target="_blank" rel="noopener noreferrer">TJAnalyzer（Participant）を開く</a>'+
-     '<span class="note">変換したCSVを読み込むページです。新しいタブで開きます。</span></div>';
+  h+='<div class="tj-open-row"><div class="row"><a class="btn sub" href="https://tjanalyzer-next.revaty.workers.dev/?mode=participant" target="_blank" rel="noopener noreferrer">TJAnalyzer（Participant）を開く</a>'+
+     '<span class="note">変換したCSVを読み込むページです。新しいタブで開きます。</span></div>'+
+     '<a class="tj-url" href="https://tjanalyzer-next.revaty.workers.dev/?mode=participant" target="_blank" rel="noopener noreferrer">https://tjanalyzer-next.revaty.workers.dev/?mode=participant</a></div>';
   h+='</div>';
   return h;
 }
@@ -703,6 +716,7 @@ function clearTransientState(full){
   drafts={}; commentOpen={}; formCommentOpen={};
   editingId=null; editDraft=null; editCommentOpen=false; editClosingId=null;
   scoredOpen={}; scoredFilter={type:"all",min:75};
+  evalListOpen=false; formListOpen=false;
   if(full){
     orgSearchVal=""; evalSearchVal="";
     sheetUrlVal=""; pasteVal=""; evalPasteVal=""; orgEvalPasteVal=""; orgOpenPasteVal="";
@@ -1021,7 +1035,7 @@ function renderEval(){
   h += '<div class="row" style="margin-top:12px"><button class="btn" onclick="exportSubmission()"'+dis+'>提出用ファイルを出力</button>';
   h += '<button class="btn sub" onclick="copySubmission()"'+dis+'>提出JSONをコピー</button>';
   h += '<span class="note">自分の評価だけを含むJSONを主催者に送ってください。ファイルが出力できない場合は「提出JSONをコピー」でコピーし、メモやメッセージに貼って送る／別端末の「JSONを貼り付けて読み込む」に貼って引き継げます</span>';
-  h += '<button class="btn sub" onclick="var el=document.getElementById(\'formList\');if(el)el.scrollIntoView()"'+dis+'>フォーム入力用一覧へ</button></div></div>';
+  h += '<button class="btn sub" onclick="openFormList()"'+dis+'>フォーム入力用一覧へ</button></div></div>';
 
   // 評価済み一覧（点数降順）: 曲名と点数だけを点数ごとにまとめ、被り数を表示。
   // 絞り込み（すべて／お気に入りのみ／○点以上）は表示だけを絞り、
@@ -1126,16 +1140,23 @@ function renderEval(){
       '「画像で保存」は、閉じているグループも含め、今の絞り込み結果全体をPNG画像にします。</div></div>';
   }
 
-  // 評価対象
+  // 評価対象: 基本は検索枠だけ表示し、譜面リストは畳んでおく。
+  // 検索語を入力すると該当譜面（＋同じチームの他曲）が、「すべて表示」で
+  // 全譜面が出る。行自体は常にDOMに置き、表示/非表示だけ切り替えるので
+  // 入力途中の点数・感想・お気に入りは消えない（applyEvalSearch）。
   h += '<h2>評価する譜面'+(me.team?'（自チーム「'+esc(me.team)+'」の譜面は除外）':'')+'</h2><div class="card">';
   h += searchRowHTML("evalSearch",evalSearchVal,"onEvalSearch","eval","evalSearchCount",targets.length,empty);
+  h += '<div class="row eval-list-tools"><button type="button" class="btn sub small" id="evalListToggle"'+
+    ' aria-expanded="'+(evalListOpen||evalSearchVal?"true":"false")+'" aria-controls="evalEntryGrid"'+
+    ' onclick="toggleEvalList()"'+((empty||!targets.length)?" disabled":"")+'>'+
+    (evalListOpen?"一覧を閉じる":"すべて表示（"+targets.length+"件）")+'</button></div>';
   if(empty){
     h += '<div class="note" style="margin-top:10px">評価する譜面はまだありません。上の「あなたについて」で配布用JSONを読み込むか、主催者モードでスプレッドシートURLやCSVを取り込んでください。</div>';
   }else if(!me.team || !me.name){
     h += '<div class="note" style="margin-top:10px">まず自分のチームと評価者名を入力してください。</div>';
   }
   h += '<div class="note hidden" id="evalSearchEmpty" style="padding:14px 0 2px">検索に該当する譜面はありません。キーワードを変えてみてください。</div>';
-  h += '<div class="entry-grid">';
+  h += '<div class="entry-grid" id="evalEntryGrid">';
   targets.forEach(function(e){
     var ev=myEvalFor(e.id);
     var dr=drafts[e.id];
@@ -1156,11 +1177,17 @@ function renderEval(){
   });
   h += '</div></div>';
 
-  // フォーム入力用一覧: 譜面一覧の元の順（フォーム入力順）のまま、
+  // フォーム入力用一覧: 普段は見出しだけ表示し、見出しをタップすると開く
+  // （再タップで閉じる）。中身は譜面一覧の元の順（フォーム入力順）のまま、
   // 評価済み一覧と同じ44px・1行表示。チーム名と感想の全文は
   // 行タップで開く詳細パネルにしまう（コピーの内容・順序は従来通り）
-  h += '<div class="scored-heading-row"><h2 class="scored-heading" id="formList">フォーム入力用一覧</h2></div>';
-  h += '<div class="card scored-card">';
+  h += '<div class="scored-heading-row"><h2 class="scored-heading" id="formList">'+
+    '<button type="button" class="section-toggle" id="formListToggle"'+
+    ' aria-expanded="'+formListOpen+'" aria-controls="formListCard" onclick="toggleFormList()">'+
+    '<span>フォーム入力用一覧</span>'+
+    '<span class="st-count">評価済み '+doneCount+'/'+targets.length+'件</span>'+
+    '<span class="sg-chevron" aria-hidden="true">›</span></button></h2></div>';
+  h += '<div class="card scored-card'+(formListOpen?'':' hidden')+'" id="formListCard">';
   h += '<div class="scored-tools form-tools"><div class="scored-actions">'+
     '<span class="scored-count">評価済み '+doneCount+'/'+targets.length+'件</span>'+
     '<button class="btn small scored-image-btn" onclick="copyFormTSV()"'+dis+'>TSVコピー（全件）</button></div>';
@@ -1401,6 +1428,20 @@ function saveEvaluation(entryId, prefix, fromKeyboard){
     focusEl.focus({preventScroll:!fromKeyboard});
     if(fromKeyboard && focusEl.select) focusEl.select();
   }
+}
+// フォーム入力用一覧の開閉。再描画せずカードだけ開閉するので、
+// スクロール位置や各行の詳細パネルの開閉状態は保たれる。
+function toggleFormList(){
+  formListOpen=!formListOpen;
+  var btn=document.getElementById("formListToggle");
+  if(btn) btn.setAttribute("aria-expanded", formListOpen?"true":"false");
+  animatePanel(document.getElementById("formListCard"), formListOpen);
+}
+// 「フォーム入力用一覧へ」ボタン用: 畳んでいたら開いてから見出しへ移動する
+function openFormList(){
+  if(!formListOpen) toggleFormList();
+  var el=document.getElementById("formList");
+  if(el) el.scrollIntoView({behavior:reducedMotion()?"auto":"smooth"});
 }
 function toggleFormComment(entryId){
   formCommentOpen[entryId]=!formCommentOpen[entryId];
