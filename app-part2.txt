@@ -1,9 +1,9 @@
-="importFromFile(this)"></div>';
+ss="row"><label>CSV / TSVファイル</label><input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" onclick="this.value=\'\'" onchange="importFromFile(this)"></div>';
   h += '<details><summary>テキストを貼り付けて取り込む</summary>';
   h += '<textarea id="pasteText" placeholder="スプレッドシートの表をコピーして貼り付け（タブ区切り）／CSV貼り付け" oninput="pasteVal=this.value">'+esc(pasteVal)+'</textarea>';
   h += '<div class="row"><button class="btn sub small" onclick="importFromPaste()">貼り付けを取り込む</button></div></details>';
   h += '<div class="status'+(orgStatus.indexOf("エラー")===0?" err":"")+'" id="orgStatus">'+esc(orgStatus)+'</div>';
-  h += '<div class="note">対応列: No. / チーム名 / 譜面数 / 曲名 / 作曲者名 / 大会名義 / 意気込み（＋感想希望列があれば反映）。シートは「リンクを知っている全員が閲覧可」の共有設定が必要です。ブラウザから直接取得できない場合は、CSV/TSVファイルか貼り付けで取り込んでください。TJAnalyzer評価用CSV（配布用・提出／途中保存）もここで判別して読み込めます（大会名・譜面・点数かぶり上限・評価が反映され、現在のデータを置き換えます）。</div>';
+  h += '<div class="note">対応列: No. / チーム名 / 譜面数 / 曲名 / 大会名義（＋感想希望列があれば反映）。シートは「リンクを知っている全員が閲覧可」の共有設定が必要です。ブラウザから直接取得できない場合は、CSV/TSVファイルか貼り付けで取り込んでください。TJAnalyzer評価用CSV（配布用・提出／途中保存）もここで判別して読み込めます（大会名・譜面・点数かぶり上限・評価が反映され、現在のデータを置き換えます）。</div>';
   h += '</div>';
 
   h += '<h2>譜面一覧（'+teams().length+'チーム / '+state.entries.length+'譜面）</h2><div class="card">';
@@ -11,14 +11,12 @@
   if(empty){
     h += '<div class="note" style="padding:10px 0 2px">譜面はまだありません。上の「スプレッドシートから取り込み」か、下の「データ管理」のJSON読み込みで譜面を入れてください。</div></div>';
   }else{
-  h += '<div class="row" style="margin-top:10px"><label>アーティスト名を表示</label>'+switchHTML(showArtist,"showArtist=this.checked;render()")+'</div>';
-  h += '<div class="note">シートに感想希望の列がないため、取り込み直後は全譜面「感想希望OFF」です。必要な譜面のトグルをONにしてください。</div>';
+  h += '<div class="note" style="margin-top:10px">シートに感想希望の列がないため、取り込み直後は全譜面「感想希望OFF」です。必要な譜面のトグルをONにしてください。</div>';
   h += '<div class="tblwrap" id="orgEntriesTable"><table><tr><th>No.</th><th>チーム</th><th>曲名</th>'+
-       (showArtist?'<th>作曲者</th>':'')+'<th>大会名義</th><th>意気込み</th><th>感想希望</th><th></th></tr>';
+       '<th>大会名義</th><th>感想希望</th><th></th></tr>';
   state.entries.forEach(function(e){
     h += '<tr id="org-row-'+esc(e.id)+'"><td>'+esc(e.teamNo)+'</td><td>'+esc(e.team)+'</td><td><b>'+esc(e.song)+'</b> <span class="badge sameteam hidden" id="org-sameteam-'+esc(e.id)+'">同じチーム</span></td>'+
-      (showArtist?'<td>'+esc(e.artist)+'</td>':'')+
-      '<td>'+esc(e.compName)+'</td><td style="max-width:280px">'+esc(e.intention)+'</td>'+
+      '<td>'+esc(e.compName)+'</td>'+
       '<td>'+switchHTML(e.requestComment,"toggleRequest('"+esc(e.id)+"',this.checked)")+'</td>'+
       '<td><button class="btn danger small" onclick="deleteEntry(\''+esc(e.id)+'\')">削除</button></td></tr>';
   });
@@ -856,7 +854,6 @@ function allReset(){
     state=initialCompetition();
     me={team:"",name:"",request:false};
     tjNameVal="";
-    showArtist=true;
     clearTransientState(true);
     orgStatus=""; evalStatus="";
     // 初回表示と同じく評価者モードで開き、チュートリアルを表示する
@@ -1292,8 +1289,7 @@ function renderEval(){
     h += '<div><span class="song">'+esc(e.song)+'</span> '+
       '<span class="badge sameteam hidden" id="eval-sameteam-'+esc(e.id)+'">同じチーム</span> '+
       (ev?'<span class="badge done">評価済み '+ev.score+'点</span>':'')+'</div>';
-    h += '<div class="meta">'+esc(e.team)+' ／ '+esc(e.compName)+(showArtist&&e.artist?' ／ '+esc(e.artist):'')+'</div>';
-    if(e.intention) h += '<div class="intention">意気込み: '+esc(e.intention)+'</div>';
+    h += '<div class="meta">'+esc(e.team)+' ／ '+esc(e.compName)+'</div>';
     h += evalControlsHTML(e,"",dr?dr.score:(ev?ev.score:""),
            dr?dr.favorite:(ev?ev.favorite:false),
            dr?dr.comment:(ev?ev.comment:""),required,
