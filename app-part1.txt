@@ -94,7 +94,6 @@ th.num{text-align:right}
 .entry:last-child{border-bottom:0}
 .entry .song{font-weight:700;font-size:16px}
 .entry .meta{color:var(--muted);font-size:13px}
-.intention{background:var(--field);border-radius:12px;padding:10px 13px;font-size:13.5px;margin:8px 0;white-space:pre-wrap}
 .score-input{width:84px;text-align:center;font-size:17px;font-weight:700}
 .fav{color:var(--red);font-weight:700}
 .maxscore{font-weight:800}
@@ -670,7 +669,6 @@ var LS_KEY = "taikai-hyouka-v1", LS_ME = "taikai-hyouka-me-v1",
 var state = null;
 var me = {team:"", name:"", request:false};
 var mode = "org";
-var showArtist = true;
 var orgStatus = "", evalStatus = "";
 var drafts = {};
 var editingId = null, editDraft = null;
@@ -1086,7 +1084,7 @@ function labelTables(root){
   });
 }
 
-// ---- 曲検索（曲名・チーム名・大会名義・作曲者名、スペース区切りAND） ----
+// ---- 曲検索（曲名・チーム名・大会名義、スペース区切りAND） ----
 // 絞り込みは行の表示/非表示だけを切り替える。再描画しないので、
 // 入力途中の点数・感想・お気に入りや検索欄のフォーカスが消えない。
 function normalizeSearch(s){ return String(s==null?"":s).normalize("NFKC").toLowerCase(); }
@@ -1095,13 +1093,13 @@ function searchKeywords(q){
 }
 function entryMatchesSearch(e, keywords){
   if(!keywords.length) return true;
-  var hay = normalizeSearch([e.song,e.team,e.compName,e.artist].join("\n"));
+  var hay = normalizeSearch([e.song,e.team,e.compName].join("\n"));
   return keywords.every(function(k){ return hay.indexOf(k)>=0; });
 }
 function searchBoxHTML(id, value, handler, which, disabled){
   return '<div class="searchbox">'+
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>'+
-    '<input type="text" id="'+id+'" value="'+esc(value)+'" placeholder="'+(disabled?"譜面を読み込むと検索できます":"曲名・チーム名・大会名義・作曲者名で検索")+'" aria-label="曲検索" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"'+(disabled?" disabled":"")+' oninput="'+handler+'(this.value)" onkeydown="if(event.key===\'Escape\'&&this.value){event.preventDefault();clearSearch(\''+which+'\')}">'+
+    '<input type="text" id="'+id+'" value="'+esc(value)+'" placeholder="'+(disabled?"譜面を読み込むと検索できます":"曲名・チーム名・大会名義で検索")+'" aria-label="曲検索" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"'+(disabled?" disabled":"")+' oninput="'+handler+'(this.value)" onkeydown="if(event.key===\'Escape\'&&this.value){event.preventDefault();clearSearch(\''+which+'\')}">'+
     '<button type="button" class="search-clear hidden" id="'+id+'Clear" aria-label="検索をクリア" onclick="clearSearch(\''+which+'\')">×</button></div>';
 }
 function searchRowHTML(id, value, handler, which, countId, total, disabled){
@@ -1440,4 +1438,4 @@ function renderOrg(){
   h += '<h2>スプレッドシートから取り込み</h2><div class="card">';
   h += '<div class="row"><input type="url" id="sheetUrl" class="grow" value="'+esc(sheetUrlVal)+'" placeholder="https://docs.google.com/spreadsheets/d/… のURLを貼り付け" aria-label="スプレッドシートURL" autocomplete="off" oninput="sheetUrlVal=this.value">';
   h += '<button class="btn" onclick="importFromUrl()">取り込む</button></div>';
-  h += '<div class="row"><label>CSV / TSVファイル</label><input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" onclick="this.value=\'\'" onchange
+  h += '<div cla
