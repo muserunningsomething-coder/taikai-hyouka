@@ -254,7 +254,7 @@ select.chip-select.on{background:var(--accent);color:#fff}
 .scored-empty{padding:20px 2px 14px;color:var(--muted);font-size:14px;text-align:center}
 
 /* 画像保存モーダル: 生成したPNGを表示し、長押し保存を主経路にする */
-.modal.image-modal{max-width:540px;text-align:left;padding:20px 18px 14px;
+.modal.image-modal{max-width:640px;text-align:left;padding:20px 18px 14px;
   max-height:calc(100dvh - 48px);display:flex;flex-direction:column}
 .modal.image-modal h3{margin:0 0 6px;font-size:17px}
 .image-preview{overflow-y:auto;-webkit-overflow-scrolling:touch;min-height:0;
@@ -264,6 +264,11 @@ select.chip-select.on{background:var(--accent);color:#fff}
 .modal.image-modal .acts{grid-template-columns:1fr 1fr 1fr;margin-top:10px}
 .modal.image-modal .acts.two{grid-template-columns:1fr 1fr}
 .modal.image-modal .acts .btn{padding:9px 6px;white-space:nowrap}
+/* 列数セレクタ（評価済み一覧の行と画像プレビュー内） */
+.image-cols-wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:auto}
+.image-cols-wrap .scored-image-btn{margin-left:0}
+.image-cols-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.image-cols-row .chip{min-height:36px;padding:6px 14px;font-size:13.5px}
 
 /* 評価入力: 点数・お気に入り・感想（折りたたみ）を横一列に */
 .eval-row{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-top:10px}
@@ -750,6 +755,8 @@ var formCommentOpen = {};
 // 評価済み一覧の絞り込み（表示だけ。評価データには影響しない）
 // type: "all" = すべて / "fav" = お気に入りのみ / "min" = min点以上
 var scoredFilter = {type:"all", min:75};
+// 画像保存の列数（"auto"=件数で自動 / "1" / "2" / "3"）。表示だけの状態で保存はしない。
+var scoredImageCols = "auto";
 // 評価済み一覧で開いている点数グループ（score -> true）。普段は閉じて見出しだけ表示し、
 // 絞り込みを切り替えたら閉じた状態に戻す。表示だけの状態で保存はしない。
 var scoredOpen = {};
@@ -1577,4 +1584,75 @@ function renderOnboard(){
     h += '<div class="row"><label for="onboardCsvFile">評価用CSVファイル</label>'+
       '<input type="file" id="onboardCsvFile" accept=".csv,.txt,text/csv,text/plain" onclick="this.value=\'\'" onchange="onboardLoadFile(this,\'csv\')"></div>';
     h += '<details><summary>CSVを貼り付けて読み込む（ファイルが開けないとき）</summary>';
-    h += '<textarea class="paste-json" id="onboardCsvPaste" placeholder="TJAnalyzer評価用CSVをここに貼り付け" oninput="onboardCsvPasteVal=this.value">'+
+    h += '<textarea class="paste-json" id="onboardCsvPaste" placeholder="TJAnalyzer評価用CSVをここに貼り付け" oninput="onboardCsvPasteVal=this.value">'+esc(onboardCsvPasteVal)+'</textarea>';
+    h += '<div class="row"><button type="button" class="btn small" onclick="onboardLoadPaste(\'csv\')">貼り付けたCSVを読み込む</button></div></details></div>';
+
+    h += '<div class="card onboard-card"><h3>配布用JSONの場合</h3>';
+    h += '<div class="note">配布されたのがJSONの場合はこちらから読み込んでください。提出JSONを開くと、その評価も引き継がれます。</div>';
+    h += '<div class="row"><label for="onboardJsonFile">配布用／提出JSONファイル</label>'+
+      '<input type="file" id="onboardJsonFile" accept=".json,.txt,application/json,text/plain" onclick="this.value=\'\'" onchange="onboardLoadFile(this,\'json\')"></div>';
+    h += '<details><summary>JSONを貼り付けて読み込む（ファイルが開けないとき）</summary>';
+    h += '<textarea class="paste-json" id="onboardJsonPaste" placeholder="配布用JSON／提出JSONをここに貼り付け" oninput="onboardJsonPasteVal=this.value">'+esc(onboardJsonPasteVal)+'</textarea>';
+    h += '<div class="row"><button type="button" class="btn small" onclick="onboardLoadPaste(\'json\')">貼り付けたJSONを読み込む</button></div></details></div>';
+
+    h += '<div class="status'+(onboardStatus.indexOf("エラー")===0?" err":"")+'" id="onboardStatus" aria-live="polite">'+esc(onboardStatus)+'</div>';
+    h += '<div class="onboard-actions">'+
+      '<button type="button" class="btn sub" onclick="backToModeSelect()">モード選択に戻る</button>'+
+      '<button type="button" class="btn sub" onclick="skipOnboardCSV()">あとで読み込む</button></div>';
+    h += '<div class="note onboard-note">「あとで読み込む」を選んでも、評価者画面先頭の「TJAnalyzer評価用CSVとJSONを読み込む」枠からいつでも読み込めます。</div>';
+    h += '</div>';
+  }
+  document.getElementById("onboardView").innerHTML=h;
+  if(onboardFocus){
+    onboardFocus=false;
+    var t=document.getElementById("onboardTitle");
+    if(t) t.focus();
+  }
+}
+function chooseOnboardMode(m){
+  onboardStatus="";
+  if(m==="org"){
+    onboardStep=null;
+    onboardSetFlag("done");
+    setMode("org");
+    maybeShowTutorial();
+  }else{
+    onboardStep="csv";
+    onboardSetFlag("csv");
+    onboardFocus=true;
+    setMode("eval");
+  }
+}
+function backToModeSelect(){
+  onboardStep="mode";
+  onboardSetFlag(null);
+  onboardStatus="";
+  onboardFocus=true;
+  render();
+}
+function skipOnboardCSV(){
+  onboardStep=null;
+  onboardSetFlag("done");
+  onboardStatus="";
+  setMode("eval");
+  maybeShowTutorial();
+}
+// 読み込みが実際に反映されたときに呼ばれる（applyCompetitionJSON の
+// onApplied）。通常の評価者画面へ進み、描画後にチュートリアルを出す。
+function completeOnboard(){
+  onboardStep=null;
+  onboardSetFlag("done");
+  onboardCsvPasteVal=""; onboardJsonPasteVal=""; onboardStatus="";
+  pendingTutorial=true;
+}
+function onboardError(e){
+  onboardStatus="エラー: 読み込めませんでした（"+e.message+"）";
+  render(); showToast(onboardStatus, true);
+}
+// CSV／JSONどちらの入口でも、TJAnalyzer評価用CSV（配布用21列・提出31列）
+// と配布用／提出JSONの両方を判別して読み込む（取り違えても読めるように）。
+function onboardLoadText(text, kind){
+  try{
+    if(applyTJAnalyzerCSV(text, true, completeOnboard)) return;
+    var d;
+    try{ d=JSON.parse(tex
