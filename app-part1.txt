@@ -636,7 +636,8 @@ a.btn:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(0,122,255,.45)}
 <script>
 "use strict";
 var LS_KEY = "taikai-hyouka-v1", LS_ME = "taikai-hyouka-me-v1",
-    LS_TUTORIAL = "taikai-hyouka-tutorial-v1";
+    LS_TUTORIAL = "taikai-hyouka-tutorial-v1",
+    LS_TJ_NAME = "taikai-hyouka-tj-name-v1";
 var state = null;
 var me = {team:"", name:"", request:false};
 var mode = "org";
@@ -649,7 +650,10 @@ var sheetUrlVal = "", pasteVal = "";
 var evalPasteVal = "", orgEvalPasteVal = "", orgOpenPasteVal = "";
 var orgSearchVal = "", evalSearchVal = "";
 // TJAnalyzer形式への変換（貼り付け欄・ステータス・直近の変換結果）
+// tjNameVal は変換CSVの本名義（evaluator_name）。初期値は「限界集落」で、
+// 入力値は localStorage に保存して次回も残す。空欄ならJSONの評価者名を使う。
 var tjPasteVal = "", tjStatus = "", tjResult = null;
+var tjNameVal = "限界集落";
 var formCommentOpen = {};
 // 評価済み一覧の絞り込み（表示だけ。評価データには影響しない）
 // type: "all" = すべて / "fav" = お気に入りのみ / "min" = min点以上
@@ -943,7 +947,7 @@ var TUTORIAL_STEPS = [
      '<li><b>評価者が提出する</b><span>評価が終わったら「提出用ファイルを出力」するか「提出JSONをコピー」して、主催者に送ってください。フォームへ手入力する場合は「フォーム入力用一覧」のTSVコピーが便利です。</span></li>'+
      '<li><b>主催者が取り込む</b><span>「配布と回収」で提出ファイルをまとめて取り込むか、提出JSONを貼り付けます。自己チームへの評価は自動でスキップされ、同じ評価者の再提出は上書きされます。</span></li>'+
      '<li><b>集計を見る</b><span>順位は最低点除外平均順に表示され、チーム別集計や集計・感想一覧のCSV出力もできます。</span></li>'+
-     '<li><b>TJAnalyzer形式に変換</b><span>主催者・評価者どちらのモードにもある「TJAnalyzer形式に変換」の枠で、現在のデータや、JSONファイル・貼り付けたJSONをTJAnalyzer形式のCSVに変換してダウンロード／コピーできます。変換しても現在のデータは変わりません。</span></li>'+
+     '<li><b>TJAnalyzer形式に変換</b><span>主催者・評価者どちらのモードにもある「TJAnalyzer形式に変換」の枠で、現在のデータや、JSONファイル・貼り付けたJSONをTJAnalyzer形式のCSVに変換してダウンロード／コピーできます。変換CSVの本名義（evaluator_name）は枠内の入力欄で指定でき、初期値は「限界集落」です（空欄ならJSONの評価者名）。変換しても現在のデータは変わりません。</span></li>'+
      '<li><b>やり直したいとき</b><span>評価者は「自分の評価をリセット」、主催者は「空の状態に戻す」で消せます。保存データを全部消して、チュートリアル表示も含め初めて開いたときの状態に戻す「オールリセット」もあります。どちらも確認ダイアログが出て、元に戻せないため、先にJSONで控えてください。</span></li>'+
      '</ol>'+
      '<p style="margin-top:14px">この説明は、画面上部の「使い方」ボタンからいつでも見直せます。</p>'}
@@ -1272,4 +1276,14 @@ function sanitizeCompetitionData(entries, evaluations){
       teamNo:String(e.teamNo==null?"":e.teamNo),
       team:String(e.team||"（チーム未設定）"),
       song:String(e.song||""), artist:String(e.artist||""),
-      compName:String(e.compName||""), intention:String(
+      compName:String(e.compName||""), intention:String(e.intention||""),
+      requestComment:!!e.requestComment});
+  });
+  var outEvals=[];
+  (Array.isArray(evaluations)?evaluations:[]).forEach(function(ev){
+    if(!ev || typeof ev!=="object") return;
+    var entryId=(typeof ev.entryId==="string" && remap[ev.entryId])?remap[ev.entryId]:ev.entryId;
+    if(!used[entryId]) return;
+    var score=Number(ev.score);
+    if(!isFinite(score)) return;
+    outEvals.p
