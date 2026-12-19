@@ -1,4 +1,9 @@
-.toggle("hidden",!mate);
+;
+    var info=shows[e.id], mate=info.show && !info.direct && keywords.length>0;
+    el.classList.toggle("hidden",!info.show);
+    el.classList.toggle("team-mate",mate);
+    var badge=document.getElementById("eval-sameteam-"+e.id);
+    if(badge) badge.classList.toggle("hidden",!mate);
     el.style.borderBottom="";
     if(info.show){ matched++; lastVisible=el; }
     if(info.direct && keywords.length) direct++;
@@ -810,7 +815,7 @@ function renderEval(){
                    .sort(function(a,b){return b.score-a.score;});
     var dupCounts={};
     sorted.forEach(function(ev){ dupCounts[ev.score]=(dupCounts[ev.score]||0)+1; });
-    h += '<h2>評価済み一覧（点数降順）</h2><div class="card">';
+    h += '<h2 class="scored-heading">評価済み一覧（点数降順）</h2><div class="card scored-card">';
     var prevScore=null;
     sorted.forEach(function(ev){
       var e=entryById(ev.entryId);
@@ -834,7 +839,8 @@ function renderEval(){
       h += '<div class="scorerow '+cls+'" id="scorerow-'+e.id+'" role="button" tabindex="0" aria-expanded="'+editing+'"'+
         ' onclick="toggleEdit(\''+e.id+'\')"'+
         ' onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleEdit(\''+e.id+'\')}">'+
-        '<span class="song">'+esc(e.song)+(ev.favorite?' <span aria-label="お気に入り">♥</span>':'')+'</span>'+
+        '<span class="song" title="'+esc(e.song)+'">'+esc(e.song)+'</span>'+
+        (ev.favorite?'<span class="fav-mark" aria-label="お気に入り">♥</span>':'')+
         '<span class="pts">'+ev.score+'点</span>'+
         '<button class="btn sub small" onclick="event.stopPropagation();toggleEdit(\''+e.id+'\')">'+(editing?"閉じる":"修正")+'</button></div>';
       if(editing){
@@ -851,7 +857,7 @@ function renderEval(){
       }
     });
     if(prevScore!==null) h += '</div>';
-    h += '<div class="note" style="margin-top:12px">点数ごとにまとめ、見出しに被り数（×n）を表示しています'+
+    h += '<div class="note scored-note">点数ごとにまとめ、見出しに被り数（×n）を表示しています'+
       (dupLimit()>0 ? '（上限までの残りも表示。あと1回で上限はオレンジ、上限到達は赤）' : '（点数かぶりの制限はありません）')+
       '。赤字＝お気に入り、太字＝自分の最高点。行をタップするとその場で点数・お気に入り・感想を修正できます。</div></div>';
   }
