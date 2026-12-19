@@ -1,4 +1,129 @@
-ss="row"><label>CSV / TSVファイル</label><input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" onclick="this.value=\'\'" onchange="importFromFile(this)"></div>';
+h3>';
+    h += '<div class="note">チーム名は team_name 列、曲名は song_title 列の値をそのまま使います（サブタイトルはなし）。</div>';
+    h += '<div class="row"><label for="onboardCsvFile">評価用CSVファイル</label>'+
+      '<input type="file" id="onboardCsvFile" accept=".csv,.txt,text/csv,text/plain" onclick="this.value=\'\'" onchange="onboardLoadFile(this,\'csv\')"></div>';
+    h += '<details><summary>CSVを貼り付けて読み込む（ファイルが開けないとき）</summary>';
+    h += '<textarea class="paste-json" id="onboardCsvPaste" placeholder="TJAnalyzer評価用CSVをここに貼り付け" oninput="onboardCsvPasteVal=this.value">'+esc(onboardCsvPasteVal)+'</textarea>';
+    h += '<div class="row"><button type="button" class="btn small" onclick="onboardLoadPaste(\'csv\')">貼り付けたCSVを読み込む</button></div></details></div>';
+
+    h += '<div class="card onboard-card"><h3>配布用JSONの場合</h3>';
+    h += '<div class="note">配布されたのがJSONの場合はこちらから読み込んでください。提出JSONを開くと、その評価も引き継がれます。</div>';
+    h += '<div class="row"><label for="onboardJsonFile">配布用／提出JSONファイル</label>'+
+      '<input type="file" id="onboardJsonFile" accept=".json,.txt,application/json,text/plain" onclick="this.value=\'\'" onchange="onboardLoadFile(this,\'json\')"></div>';
+    h += '<details><summary>JSONを貼り付けて読み込む（ファイルが開けないとき）</summary>';
+    h += '<textarea class="paste-json" id="onboardJsonPaste" placeholder="配布用JSON／提出JSONをここに貼り付け" oninput="onboardJsonPasteVal=this.value">'+esc(onboardJsonPasteVal)+'</textarea>';
+    h += '<div class="row"><button type="button" class="btn small" onclick="onboardLoadPaste(\'json\')">貼り付けたJSONを読み込む</button></div></details></div>';
+
+    h += '<div class="status'+(onboardStatus.indexOf("エラー")===0?" err":"")+'" id="onboardStatus" aria-live="polite">'+esc(onboardStatus)+'</div>';
+    h += '<div class="onboard-actions">'+
+      '<button type="button" class="btn sub" onclick="backToModeSelect()">モード選択に戻る</button>'+
+      '<button type="button" class="btn sub" onclick="skipOnboardCSV()">あとで読み込む</button></div>';
+    h += '<div class="note onboard-note">「あとで読み込む」を選んでも、評価者画面先頭の「TJAnalyzer評価用CSVとJSONを読み込む」枠からいつでも読み込めます。</div>';
+    h += '</div>';
+  }
+  document.getElementById("onboardView").innerHTML=h;
+  if(onboardFocus){
+    onboardFocus=false;
+    var t=document.getElementById("onboardTitle");
+    if(t) t.focus();
+  }
+}
+function chooseOnboardMode(m){
+  onboardStatus="";
+  if(m==="org"){
+    onboardStep=null;
+    onboardSetFlag("done");
+    setMode("org");
+    maybeShowTutorial();
+  }else{
+    onboardStep="csv";
+    onboardSetFlag("csv");
+    onboardFocus=true;
+    setMode("eval");
+  }
+}
+function backToModeSelect(){
+  onboardStep="mode";
+  onboardSetFlag(null);
+  onboardStatus="";
+  onboardFocus=true;
+  render();
+}
+function skipOnboardCSV(){
+  onboardStep=null;
+  onboardSetFlag("done");
+  onboardStatus="";
+  setMode("eval");
+  maybeShowTutorial();
+}
+// 読み込みが実際に反映されたときに呼ばれる（applyCompetitionJSON の
+// onApplied）。通常の評価者画面へ進み、描画後にチュートリアルを出す。
+function completeOnboard(){
+  onboardStep=null;
+  onboardSetFlag("done");
+  onboardCsvPasteVal=""; onboardJsonPasteVal=""; onboardStatus="";
+  pendingTutorial=true;
+}
+function onboardError(e){
+  onboardStatus="エラー: 読み込めませんでした（"+e.message+"）";
+  render(); showToast(onboardStatus, true);
+}
+// CSV／JSONどちらの入口でも、TJAnalyzer評価用CSV（配布用21列・提出31列）
+// と配布用／提出JSONの両方を判別して読み込む（取り違えても読めるように）。
+function onboardLoadText(text, kind){
+  try{
+    if(applyTJAnalyzerCSV(text, true, completeOnboard)) return;
+    var d;
+    try{ d=JSON.parse(text); }
+    catch(e){
+      throw new Error(kind==="csv"
+        ? "TJAnalyzer形式の列（format_version、song_id、song_titleなど）が見つかりません。配布された評価用CSVか確認してください"
+        : "JSONとして読み取れませんでした。配布用JSONの全文か確認してください");
+    }
+    applyCompetitionJSON(d, true, completeOnboard);
+  }catch(e){ onboardError(e); }
+}
+function onboardLoadFile(input, kind){
+  var f=input.files[0];
+  if(!f){
+    onboardStatus="エラー: ファイルが選択されていません";
+    render(); showToast(onboardStatus, true); return;
+  }
+  showToast(kind==="csv" ? "評価用CSVを読み込んでいます…" : "JSONを読み込んでいます…");
+  readFileText(f, function(t){ onboardLoadText(t, kind); }, function(e){
+    onboardError(new Error("ファイルを読めませんでした（"+e.message+"）。貼り付けで読み込んでください"));
+  });
+}
+function onboardLoadPaste(kind){
+  var el=document.getElementById(kind==="csv" ? "onboardCsvPaste" : "onboardJsonPaste");
+  var t=(el||{}).value||"";
+  if(kind==="csv") onboardCsvPasteVal=t; else onboardJsonPasteVal=t;
+  if(!t.trim()){
+    onboardStatus="エラー: 貼り付け欄が空です。"+(kind==="csv"?"評価用CSV":"JSON")+"を貼り付けてから押してください";
+    render(); showToast(onboardStatus, true); return;
+  }
+  onboardLoadText(t, kind);
+}
+
+// ================= 主催者モード =================
+function switchHTML(checked, onchange, disabled){
+  return '<label class="switch"><input type="checkbox" '+(checked?"checked":"")+
+    (disabled?" disabled":"")+' onchange="'+onchange+'"><span class="slider"></span></label>';
+}
+function renderOrg(){
+  var h = "", empty = isEmpty(), dis = empty ? " disabled" : "";
+  if(empty) h += emptyGuideHTML("org");
+  h += '<h2>大会設定</h2><div class="card">';
+  h += '<div class="row"><label>大会名</label><input type="text" class="grow comp-name" value="'+esc(state.name)+
+       '" placeholder="大会名を入力" onchange="state.name=this.value;save();render()">';
+  h += '<label>点数被り許容数</label><input type="number" min="0" max="99" style="width:76px" value="'+dupLimit()+
+       '" onchange="state.duplicateLimit=Math.min(99,Math.max(0,parseInt(this.value)||0));save();render()">';
+  h += '<span class="note">初期値は5回。0にするとこのデータは制限なしになります（使用回数のカウント表示は続けます）。変更は自動で保存されます</span></div></div>';
+
+  h += '<h2>スプレッドシートから取り込み</h2><div class="card">';
+  h += '<div class="row"><input type="url" id="sheetUrl" class="grow" value="'+esc(sheetUrlVal)+'" placeholder="https://docs.google.com/spreadsheets/d/… のURLを貼り付け" aria-label="スプレッドシートURL" autocomplete="off" oninput="sheetUrlVal=this.value">';
+  h += '<button class="btn" onclick="importFromUrl()">取り込む</button></div>';
+  h += '<div class="row"><label>CSV / TSVファイル</label><input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" onclick="this.value=\'\'" onchange="importFromFile(this)"></div>';
   h += '<details><summary>テキストを貼り付けて取り込む</summary>';
   h += '<textarea id="pasteText" placeholder="スプレッドシートの表をコピーして貼り付け（タブ区切り）／CSV貼り付け" oninput="pasteVal=this.value">'+esc(pasteVal)+'</textarea>';
   h += '<div class="row"><button class="btn sub small" onclick="importFromPaste()">貼り付けを取り込む</button></div></details>';
@@ -100,7 +225,7 @@ ss="row"><label>CSV / TSVファイル</label><input type="file" accept=".csv,.ts
     ? '現在は空の状態です。譜面を読み込むと、ここから空の状態に戻せるようになります。'
     : '譜面・評価・大会設定・評価者設定をすべて消して、空の状態に戻します（使い方の表示済み状態は残ります。押すと確認ダイアログが出ます）')+'</span></div>';
   h += '<div class="row reset-row"><button class="btn danger-solid small" onclick="allReset()">オールリセット（初回状態に戻す）</button>';
-  h += '<span class="note">このブラウザに保存したこのアプリのデータを全部消して、チュートリアル表示も含め初めて開いたときと同じ空状態に戻します（押すと確認ダイアログが出ます）</span></div></div>';
+  h += '<span class="note">このブラウザに保存したこのアプリのデータを全部消して、モード選択画面から始まる初めて開いたときと同じ空状態に戻します（押すと確認ダイアログが出ます）</span></div></div>';
 
   h += tjAnalyzerHTML("org");
 
@@ -809,6 +934,7 @@ function clearTransientState(full){
     sheetUrlVal=""; pasteVal=""; evalPasteVal=""; orgEvalPasteVal=""; orgOpenPasteVal="";
     tjPasteVal=""; tjStatus=""; tjResult=null;
     tjCsvPasteVal=""; tjCsvStatus="";
+    onboardCsvPasteVal=""; onboardJsonPasteVal=""; onboardStatus="";
   }
   suppressDraftCapture=true;
 }
@@ -819,12 +945,13 @@ function resetToInitial(){
       "件・点数被り許容数や感想希望などの設定）、評価者名・自分のチームの設定、入力途中の下書き、検索や貼り付け欄の内容\n"+
     "戻る先: 空の状態（大会名未入力・0チーム / 0譜面・評価0件・点数被り許容数5回）。"+
       "譜面はスプレッドシートURL／CSVの取り込みや、配布用・提出JSON、TJAnalyzer評価用CSVの読み込みで入れ直せます\n"+
-    "残るもの: 表示中のモードと、使い方チュートリアルの表示済み状態\n\n"+
+    "残るもの: 表示中のモード（モード選択画面は出ません）と、使い方チュートリアルの表示済み状態\n\n"+
     "この操作は元に戻せません。必要な場合は先に「全データをJSON出力」でバックアップしてください。";
   showConfirm(msg, function(){
     state=initialCompetition();
     me={team:"",name:"",request:false,mode:mode};
     saveMe();
+    onboardStep=null; onboardSetFlag("done");
     clearTransientState(true);
     orgStatus="空の状態に戻しました（0チーム / 0譜面・評価0件）";
     evalStatus="";
@@ -842,7 +969,8 @@ function allReset(){
       "評価者のチーム／名前／感想希望、入力途中の下書き、検索・貼り付け欄・絞り込みなどの状態、"+
       "使い方チュートリアルの表示済み状態。つまり、このブラウザに保存したこのアプリのデータ全部です\n"+
     "戻る先: 初めて開いたときと同じ空状態（大会名未入力・0譜面・評価0件）で、"+
-      "使い方チュートリアルが再び表示されます\n\n"+
+      "まず評価者／主催者モードの選択画面が出ます（評価者を選ぶと配布用CSVの"+
+      "読み込みステップへ進み、そのあと使い方チュートリアルが表示されます）\n\n"+
     "この操作は元に戻せません。必要な場合は先に「全データをJSON出力」や「提出JSONをコピー」で控えてください。";
   showConfirm(msg, function(){
     try{
@@ -850,15 +978,17 @@ function allReset(){
       localStorage.removeItem(LS_ME);
       localStorage.removeItem(LS_TUTORIAL);
       localStorage.removeItem(LS_TJ_NAME);
+      localStorage.removeItem(LS_ONBOARD);
     }catch(e){}
     state=initialCompetition();
     me={team:"",name:"",request:false};
     tjNameVal="";
     clearTransientState(true);
     orgStatus=""; evalStatus="";
-    // 初回表示と同じく評価者モードで開き、チュートリアルを表示する
+    // 初回表示と同じくモード選択画面から始める。チュートリアルは
+    // モード選択（評価者ならCSV読み込みステップ）の完了後に表示する
+    onboardStep="mode"; pendingTutorial=false;
     setMode("eval");
-    showTutorial();
     showToast("オールリセットしました");
   }, {okLabel:"オールリセットする", danger:true});
 }
@@ -1081,7 +1211,35 @@ function renderEval(){
     prevDist=Array.prototype.map.call(curBars,function(b){
       return Math.max(3, b.offsetHeight/64*100); });
   var h="", empty=isEmpty(), dis=empty?" disabled":"";
-  if(empty) h += emptyGuideHTML("eval");
+  // 評価者モードは読み込み枠を最初に置き、その次に「あなたについて」。
+  // 読み込み枠はTJAnalyzer評価用CSV（配布用／提出）とJSON（配布用／提出）の
+  // 両方を扱える形に1つにまとめる（ファイル選択／貼り付けの両経路あり）。
+  h += '<h2 style="text-transform:none">TJAnalyzer評価用CSVとJSONを読み込む</h2><div class="card load-card">';
+  h += '<div class="note">主催者から配布された評価用CSV／JSONを読み込むと、大会名・譜面・点数かぶり上限が反映されて評価を始められます。配布用（点数・評価なし）も、点数や評価が入っている提出／途中保存データも読み込め、入っている評価（点数・お気に入り・感想）は引き継がれます。読み込むと現在のデータは置き換わります（現在の評価が消える場合は確認ダイアログが出ます）。評価はこのブラウザに自動保存されます。</div>';
+
+  h += '<div class="load-sub first">TJAnalyzer評価用CSV（配布用／提出）</div>';
+  h += '<div class="note" style="margin-top:2px">チーム名は team_name 列、曲名は song_title 列の値をそのまま使います（サブタイトルはなし。曲名に作曲者や副題は付け足しません）。</div>';
+  h += '<div class="row"><label for="evalTjCsvFile">評価用CSVファイル</label>'+
+       '<input type="file" id="evalTjCsvFile" accept=".csv,.txt,text/csv,text/plain" onclick="this.value=\'\'" onchange="importTJCSVFile(this)"></div>';
+  h += '<details><summary>CSVを貼り付けて読み込む（ファイルが開けないとき）</summary>';
+  h += '<textarea class="paste-json" id="evalTjCsvPaste" placeholder="TJAnalyzer評価用CSVをここに貼り付け" oninput="tjCsvPasteVal=this.value">'+esc(tjCsvPasteVal)+'</textarea>';
+  h += '<div class="row"><button class="btn sub small" onclick="importTJCSVPaste()">貼り付けたCSVを読み込む</button></div></details>';
+  h += '<div class="status'+(tjCsvStatus.indexOf("エラー")===0?" err":"")+'" id="tjCsvStatus" aria-live="polite">'+esc(tjCsvStatus)+'</div>';
+
+  h += '<div class="load-sub json">JSON（配布用／提出）</div>';
+  h += '<div class="row"><label for="evalJsonFile">配布用／提出JSONファイル</label>'+
+       '<input type="file" id="evalJsonFile" accept=".json,.txt,application/json,text/plain" onclick="this.value=\'\'" onchange="openCompetitionEval(this)"></div>';
+  h += '<details><summary>JSONを貼り付けて読み込む（ファイルが開けないとき・別端末からの引き継ぎ）</summary>';
+  h += '<textarea class="paste-json" id="evalPaste" placeholder="配布用JSON／提出JSONをここに貼り付け。提出JSONなら評価も引き継がれます" oninput="evalPasteVal=this.value">'+esc(evalPasteVal)+'</textarea>';
+  h += '<div class="row"><button class="btn sub small" onclick="importEvalPaste()">貼り付けたJSONを読み込む</button></div></details>';
+  h += '<div class="status'+(evalStatus.indexOf("エラー")===0?" err":"")+'" id="evalStatus">'+esc(evalStatus)+'</div>';
+  if(empty){
+    h += '<div class="row load-empty-acts"><span class="note">まだ譜面がありません。上のCSV／JSONを読み込むか、主催者モードで譜面を取り込んでください。</span>'+
+      '<button class="btn small" onclick="showTutorial()">使い方を見る</button>'+
+      '<button class="btn sub small" onclick="setMode(\'org\')">主催者モードへ</button></div>';
+  }
+  h += '</div>';
+
   h += '<h2>あなたについて</h2><div class="card">';
   h += '<div class="row"><label>自分のチーム</label><select id="meTeam" onchange="onMeTeamChange(this.value)"'+dis+'>';
   h += '<option value="">'+(empty?"（譜面を読み込むと選べます）":"（選択してください）")+'</option>';
@@ -1098,24 +1256,7 @@ function renderEval(){
        '" placeholder="空欄なら評価者名（大会名義）のまま" autocomplete="off" oninput="setTjName(this.value)"></div>';
   h += '<div class="note" style="margin-top:6px">TJAnalyzer形式に変換するとき、evaluator_name（本名義）としてこの名前を使います。下の変換枠の本名義入力欄と連動し、入力値は保存されます。空欄のときは評価者名（大会名義）をそのまま使います。</div>';
   h += '<div class="row"><label>自分の感想希望</label>'+switchHTML(me.request,"me.request=this.checked;saveMe();render()",empty);
-  h += '<span class="note">'+(empty?"譜面を読み込んだあとに設定できます。":"ONにすると、感想希望の譜面では感想が必須になります")+'</span></div>';
-  h += '<div class="row"><label>配布用／提出JSONを開く</label><input type="file" accept=".json,.txt,application/json,text/plain" onclick="this.value=\'\'" onchange="openCompetitionEval(this)">';
-  h += '<span class="note">主催者から受け取った配布用JSONをここで開いてください。読み込むと譜面が表示され、評価を始められます。提出JSONを開くと、その評価も引き継がれます。評価はこのブラウザに自動保存されます</span></div>';
-  h += '<details><summary>JSONを貼り付けて読み込む（ファイルが開けないとき・別端末からの引き継ぎ）</summary>';
-  h += '<textarea class="paste-json" id="evalPaste" placeholder="配布用JSON／提出JSONをここに貼り付け。提出JSONなら評価も引き継がれます" oninput="evalPasteVal=this.value">'+esc(evalPasteVal)+'</textarea>';
-  h += '<div class="row"><button class="btn sub small" onclick="importEvalPaste()">貼り付けたJSONを読み込む</button></div></details>';
-  h += '<div class="status'+(evalStatus.indexOf("エラー")===0?" err":"")+'" id="evalStatus">'+esc(evalStatus)+'</div></div>';
-
-  // 配布されたTJAnalyzer評価用CSVの読み込み枠。配布用（評価なし）も
-  // 提出／途中保存（点数入り）も同じ入口で読み込める
-  h += '<h2 style="text-transform:none">TJAnalyzer評価用CSVを読み込む</h2><div class="card">';
-  h += '<div class="note">主催者から配布されたTJAnalyzer評価用CSVを読み込むと、大会名・譜面・点数かぶり上限が反映されます。チーム名は team_name 列、曲名は song_title 列の値をそのまま使います（サブタイトルはなし。曲名に作曲者や副題は付け足しません）。点数が入っている提出／途中保存CSVでは、その評価（点数・お気に入り・感想）も取り込まれます。読み込むと現在のデータは置き換わります（現在の評価が消える場合は確認ダイアログが出ます）。</div>';
-  h += '<div class="row" style="margin-top:10px"><label>評価用CSVファイル</label>'+
-       '<input type="file" accept=".csv,.txt,text/csv,text/plain" onclick="this.value=\'\'" onchange="importTJCSVFile(this)"></div>';
-  h += '<details><summary>CSVを貼り付けて読み込む（ファイルが開けないとき）</summary>';
-  h += '<textarea class="paste-json" id="evalTjCsvPaste" placeholder="TJAnalyzer評価用CSVをここに貼り付け" oninput="tjCsvPasteVal=this.value">'+esc(tjCsvPasteVal)+'</textarea>';
-  h += '<div class="row"><button class="btn sub small" onclick="importTJCSVPaste()">貼り付けたCSVを読み込む</button></div></details>';
-  h += '<div class="status'+(tjCsvStatus.indexOf("エラー")===0?" err":"")+'" id="tjCsvStatus" aria-live="polite">'+esc(tjCsvStatus)+'</div></div>';
+  h += '<span class="note">'+(empty?"譜面を読み込んだあとに設定できます。":"ONにすると、感想希望の譜面では感想が必須になります")+'</span></div></div>';
 
   var targets = state.entries.filter(function(e){ return e.team!==me.team; });
   var mine = myEvaluations();
@@ -1275,7 +1416,7 @@ function renderEval(){
     ' onclick="toggleEvalList()"'+((empty||!targets.length)?" disabled":"")+'>'+
     (evalListOpen?"一覧を閉じる":"すべて表示（"+targets.length+"件）")+'</button></div>';
   if(empty){
-    h += '<div class="note" style="margin-top:10px">評価する譜面はまだありません。上の「あなたについて」で配布用JSONやTJAnalyzer評価用CSVを読み込むか、主催者モードでスプレッドシートURLやCSVを取り込んでください。</div>';
+    h += '<div class="note" style="margin-top:10px">評価する譜面はまだありません。上の「TJAnalyzer評価用CSVとJSONを読み込む」枠で配布用CSV／JSONを読み込むか、主催者モードでスプレッドシートURLやCSVを取り込んでください。</div>';
   }else if(!me.team || !me.name){
     h += '<div class="note" style="margin-top:10px">まず自分のチームと評価者名を入力してください。</div>';
   }
@@ -1363,7 +1504,7 @@ function renderEval(){
         : '「'+esc(me.name)+'」（'+esc(me.team)+'）の評価はまだないため、削除できるものはありません。')+
     '</span></div>';
   h += '<div class="row reset-row"><button class="btn danger-solid small" onclick="allReset()">オールリセット（初回状態に戻す）</button>';
-  h += '<span class="note">自分の評価だけでなく、譜面・大会設定・評価者設定・チュートリアルの表示済み状態まで、このブラウザに保存したこのアプリのデータを全部消して、初めて開いたときと同じ空状態に戻します（押すと確認ダイアログが出ます）</span></div></div>';
+  h += '<span class="note">自分の評価だけでなく、譜面・大会設定・評価者設定・チュートリアルの表示済み状態まで、このブラウザに保存したこのアプリのデータを全部消して、モード選択画面から始まる初めて開いたときと同じ空状態に戻します（押すと確認ダイアログが出ます）</span></div></div>';
 
   document.getElementById("evalView").innerHTML=h;
   applyEvalSearch();
@@ -1610,7 +1751,7 @@ function submissionData(){
 function checkMeForExport(){
   if(!me.team || !me.name){
     setStatusText("eval", "エラー: 自分のチームと評価者名を入力してください");
-    showToast("自分のチームと評価者名を入力してください（上の「あなたについて」）", true);
+    showToast("自分のチームと評価者名を入力してください（「あなたについて」）", true);
     window.scrollTo({top:0, behavior:reducedMotion()?"auto":"smooth"});
     return false;
   }
