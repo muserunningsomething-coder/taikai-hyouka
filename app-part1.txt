@@ -616,6 +616,45 @@ button:focus-visible,summary:focus-visible,.scorerow:focus-visible,.form-row:foc
 .tut-callout b{color:var(--text)}
 .tut-callout ul{margin:6px 0 0;padding-left:1.2em;color:var(--muted)}
 .tut-callout li{margin:3px 0}
+/* チュートリアル内「評価の練習」: 本番の評価カードと同じUIをそのまま使う。
+   入力は練習専用の状態だけを動かし、本物の評価データには触れない */
+.tut-try{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
+.tut-try .try-label{flex:1 1 100%;color:var(--muted);font-size:13px;font-weight:600}
+.tut-check{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:12px 0 0;padding:0}
+.tut-check li{display:inline-flex;align-items:center;gap:5px;background:var(--field);
+  color:var(--muted);font-size:12.5px;font-weight:600;border-radius:999px;padding:5px 11px}
+.tut-check li .mark{font-size:11px;line-height:1}
+.tut-check li.done{background:rgba(52,199,89,.16);color:#248A3D}
+@media (prefers-color-scheme: dark){.tut-check li.done{color:#30D158}}
+.tut-check-done{margin-top:10px;color:#248A3D;font-weight:700;font-size:14px}
+@media (prefers-color-scheme: dark){.tut-check-done{color:#30D158}}
+.tut-demo{background:var(--bg);border:.5px solid var(--sep);border-radius:16px;
+  padding:4px 14px 14px;margin-top:12px}
+.tut-demo .entry{padding:12px 0}
+.tut-demo .eval-row{flex-wrap:wrap}
+.tut-demo .demo-saved-badge{background:rgba(52,199,89,.16);color:#248A3D;margin-left:6px}
+@media (prefers-color-scheme: dark){.tut-demo .demo-saved-badge{color:#30D158}}
+.tut-demo .demo-low{color:#B25E00;font-weight:600;margin-top:2px}
+@media (prefers-color-scheme: dark){.tut-demo .demo-low{color:#FF9F0A}}
+.tut-demo .demo-low.ok{color:#248A3D}
+@media (prefers-color-scheme: dark){.tut-demo .demo-low.ok{color:#30D158}}
+.tut-demo-scored{margin-top:14px;background:var(--card);border-radius:14px;
+  padding:10px 12px 6px}
+.tut-demo-scored h4{margin:0 0 2px;font-size:14px}
+.tut-demo-scored .scorerow{cursor:default}
+.tut-demo-scored .demo-new-badge{background:rgba(0,122,255,.13);color:var(--accent);flex:none}
+@keyframes demoSavedFlash{from{background:rgba(0,122,255,.18)}to{background:transparent}}
+.tut-demo-scored .scorerow.demo-just-saved{animation:demoSavedFlash 1.6s var(--ios) both}
+@media (prefers-reduced-motion: reduce){
+  .tut-demo-scored .scorerow.demo-just-saved{animation:none}}
+.tut-demo-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.tut-demo-foot .note{flex:1;min-width:160px}
+.tut-demo-foot .btn{flex:none}
+#tutDemoMsg:empty{display:none}
+@media (max-width:640px){
+  .tut-demo{padding:2px 11px 12px}
+  .tut-demo-scored{padding:10px 10px 6px}
+}
 .tut-foot{border-top:.5px solid var(--sep);padding:12px 16px
   calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 .tut-dots{display:flex;justify-content:center;gap:2px;margin-bottom:8px}
@@ -1013,4 +1052,61 @@ function animatePanel(el, open, done, fromZero){
     el._animTimer=null;
     el.classList.remove("animating");
     clearInline();
-    if(!open)
+    if(!open) el.classList.add("hidden");
+    if(done && el.isConnected) done();
+  }, 400);
+}
+
+// opts: {okLabel:"リセットする", danger:true} で実行ボタンの文言と色を変えられる
+function showConfirm(msg, onOk, opts){
+  opts=opts||{};
+  var root=document.getElementById("modalRoot");
+  root.innerHTML='<div class="modal-back"><div class="modal" role="alertdialog" aria-modal="true"><p></p>'+
+    '<div class="acts"><button class="btn sub" id="modalCancel">キャンセル</button>'+
+    '<button class="btn'+(opts.danger?" danger-solid":"")+'" id="modalOk"></button></div></div></div>';
+  document.getElementById("modalOk").textContent=opts.okLabel||"実行する";
+  var p=root.querySelector("p");
+  p.textContent=msg;
+  if(opts.danger){ p.style.textAlign="left"; p.style.fontSize="14px"; }
+  var back=root.querySelector(".modal-back"), closing=false;
+  function onKey(ev){ if(ev.key==="Escape") close(); }
+  document.addEventListener("keydown", onKey);
+  function close(cb){
+    if(closing) return;
+    closing=true;
+    document.removeEventListener("keydown", onKey);
+    if(reducedMotion()){ root.innerHTML=""; if(cb) cb(); return; }
+    back.classList.add("closing");
+    setTimeout(function(){ root.innerHTML=""; if(cb) cb(); }, 180);
+  }
+  document.getElementById("modalCancel").onclick=function(){ close(); };
+  back.onclick=function(ev){ if(ev.target===this) close(); };
+  document.getElementById("modalOk").onclick=function(){ close(onOk); };
+}
+
+// ---- 使い方（チュートリアル） ----
+// 初めて開いたときに1回だけ自動表示し、閉じたら表示済みフラグを保存する。
+// ヘッダーの「使い方」ボタンからはいつでも再表示できる。
+var TUTORIAL_STEPS = [
+  {kicker:"はじめに", title:"まず、譜面を読み込みます",
+   body:'<p>このページを初めて開くと、まず「評価者モード」か「主催者モード」かを選ぶ画面が出ます。評価者を選ぶと、配布された評価用CSVを読み込むステップへ進みます（配布用JSONも選べ、「あとで読み込む」で飛ばすこともできます）。選んだモードは保存されて次回もそのモードで開き、後から画面上部の切り替えでいつでも変更できます。</p>'+
+     '<ol class="tut-steps">'+
+     '<li><b>主催者の方</b><span>「主催者モード」でスプレッドシートURLやCSVを取り込み、評価者へ配る配布用JSONを作ります。集まった評価の集計もここで行います。</span></li>'+
+     '<li><b>評価者の方</b><span>「評価者モード」で主催者から受け取った配布用JSONやTJAnalyzer評価用CSVを読み込み、点数・お気に入り・感想を入力して提出JSONを返します。</span></li>'+
+     '</ol>'+
+     '<p style="margin-top:12px"><button type="button" class="btn sub small" onclick="jumpTutDemo()">評価入力を触って試す（練習ページへ）</button></p>'+
+     '<div class="tut-callout"><b>データの保存について</b><ul>'+
+     '<li>入力内容はこのブラウザ内に自動保存されます。サーバーには送られません。</li>'+
+     '<li>別の端末へ移すときは、JSONのコピー／貼り付けやファイル出力を使ってください。</li>'+
+     '<li>ブラウザのサイトデータを消すと消えるため、節目ごとにバックアップがおすすめです。</li></ul></div>'},
+  {kicker:"主催者モード", title:"譜面を取り込んで配布する",
+   body:'<ol class="tut-steps">'+
+     '<li><b>譜面を取り込む</b><span>スプレッドシートのURLを貼って「取り込む」を押します。うまくいかない場合はCSV／TSVファイル、または表の貼り付けでも取り込めます。シートは「リンクを知っている全員が閲覧可」の共有設定が必要です。</span></li>'+
+     '<li><b>大会名と点数被り許容数を設定</b><span>「大会設定」で大会名を入力します。同じ点数を何回まで使えるか（初期値は5回、0で制限なし）もここで決めます。</span></li>'+
+     '<li><b>感想希望をONにする</b><span>譜面一覧で、感想がほしい譜面の「感想希望」トグルをONにします（取り込み直後は全譜面OFFです）。</span></li>'+
+     '<li><b>配布用JSONを渡す</b><span>「配布と回収」から配布用ファイルを出力するか、「配布用JSONをコピー」して評価者に渡してください。評価者はこのページを開き、そのJSONを読み込むと評価を始められます。</span></li>'+
+     '</ol>'},
+  {kicker:"評価者モード", title:"譜面を読み込んで評価する",
+   body:'<ol class="tut-steps">'+
+     '<li><b>配布用JSON／評価用CSVを読み込む</b><span>主催者から受け取った配布用JSONをファイルで開くか、「JSONを貼り付けて読み込む」に貼ってください。配布されたTJAnalyzer評価用CSVと配布用JSONは、評価者画面先頭の「TJAnalyzer評価用CSVとJSONを読み込む」枠で読み込めます。提出JSONや点数入りの評価用CSVを読み込むと、入力済みの評価も引き継がれます。TJAnalyzerの提出／途中保存CSVでは、evaluator_name（本名義）は「あなたについて」の本名義欄に入り、大会名義（評価者名）は上書きされません（空欄のままなので、後から入力しても評価は消えません）。</span></li>'+
+     '<li><b>自分のチームと評価者名を設定</b><span>「あなたについて」で、自分のチーム（例：チームA）と大会名義（例：タロウ）を設定してください。本名義（例：山田太郎）はTJAnalyzer形式に変換するときの evaluator_name に使われます。自分のチームの譜面は評価対象から自動で
