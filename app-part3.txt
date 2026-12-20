@@ -1,4 +1,148 @@
-thy(getT(row,"favorite")), comment:get(row,"comment")});
+   var el=document.getElementById("tjStatus-"+w);
+    if(el){ el.textContent=msg; el.className="status"+(msg.indexOf("エラー")===0?" err":""); }
+  });
+}
+function showTjResult(){
+  ["org","eval"].forEach(function(w){
+    var el=document.getElementById("tjResult-"+w);
+    if(el) el.innerHTML=tjResultHTML();
+  });
+}
+// 変換できたら結果を保持し、そのままCSVダウンロードを試みる。
+// ダウンロードできない環境向けに、結果欄の「CSVをコピー（表示）」も残す
+// （どちらも同じ変換結果を使うので、IDや時刻は一致する）。
+function finishTjConvert(result){
+  tjResult=result;
+  showTjResult();
+  var ok=download(result.filename, "\ufeff"+result.csv, "text/csv");
+  var msg="TJAnalyzer形式に変換しました: "+result.rows+"行（評価者"+result.evaluatorCount+
+    "人 × "+result.entryCount+"譜面）"+
+    (ok?"。「"+result.filename+"」をダウンロードしました。保存できない場合は下の「CSVをコピー（表示）」を使ってください"
+       :"。ダウンロードできなかったため、下の「CSVをコピー（表示）」からコピーしてください");
+  setTjStatus(msg); showToast(msg, !ok);
+}
+function tjConvertError(e){
+  var msg="エラー: TJAnalyzer形式に変換できませんでした（"+e.message+"）";
+  setTjStatus(msg); showToast(msg, true);
+}
+function convertCurrentTJ(){
+  if(isEmpty()){
+    var msg="エラー: 譜面が読み込まれていません。先にJSONやスプレッドシートを取り込むか、下のファイル選択・貼り付けで変換してください";
+    setTjStatus(msg); showToast(msg, true); return;
+  }
+  // 評価が1件もない場合は、自分の設定名・チームで全譜面分の行を作る
+  try{ finishTjConvert(tjConvertData(state, {name:myName(), team:me.team})); }
+  catch(e){ tjConvertError(e); }
+}
+function convertTJFile(input){
+  var f=input.files[0];
+  if(!f){ showToast("ファイルが選択されていません", true); return; }
+  showToast("JSONを読み込んで変換しています…");
+  readFileText(f, function(t){
+    try{ finishTjConvert(tjConvertData(JSON.parse(t))); }
+    catch(e){ tjConvertError(e); }
+  }, function(){
+    tjConvertError(new Error("ファイルを読めませんでした。「JSONを貼り付けて変換」を使ってください"));
+  });
+}
+function convertTJPaste(which){
+  var t=(document.getElementById("tjPaste-"+which)||{}).value||"";
+  tjPasteVal=t;
+  if(!t.trim()){
+    var msg="エラー: 貼り付け欄が空です。JSONを貼り付けてから押してください";
+    setTjStatus(msg); showToast(msg, true); return;
+  }
+  try{ finishTjConvert(tjConvertData(JSON.parse(t))); }
+  catch(e){ tjConvertError(e); }
+}
+function downloadTJ(){
+  if(!tjResult){ showToast("先に変換してください", true); return; }
+  var ok=download(tjResult.filename, "\ufeff"+tjResult.csv, "text/csv");
+  var msg=ok?"「"+tjResult.filename+"」をダウンロードしました。保存できない場合は「CSVをコピー（表示）」を使ってください"
+            :"エラー: ダウンロードできませんでした。「CSVをコピー（表示）」からコピーしてください";
+  setTjStatus(msg); showToast(msg, !ok);
+}
+function copyTJ(){
+  if(!tjResult){ showToast("先に変換してください", true); return; }
+  showTextModal("TJAnalyzer形式CSV", tjResult.csv,
+    tjResult.rows+"行（評価者"+tjResult.evaluatorCount+"人 × "+tjResult.entryCount+"譜面）のCSVです。コピーしてファイルに貼り付けて使えます。UTF-8 BOM付きで保存したい場合は「CSVをダウンロード」を使ってください。",
+    true);
+}
+// ---- TJAnalyzer評価用CSVの読み込み ----
+// 配布用CSV（format_version 0.3、evaluator_name以降の列がない21列）と
+// 提出／途中保存CSV（31列、score等あり）の両方を、このアプリのデータ
+// （大会名・譜面・点数かぶり上限・評価）に変換して反映する。
+// 列対応: チーム名は team_name 列、曲名は song_title 列の値をそのまま使う。
+// evaluator_name は本名義。配布用CSVにはこの列自体がないので、その場合は
+// tjEvaluator=null になり従来通りの読み込みになる。提出／途中保存CSVで
+// evaluator_name が1人分だけのときは tjEvaluator={name,team} を返し、
+// 呼び出し側が本名義欄へ入れる（大会名義には入れない）。
+// サブタイトルはなし（曲名に作曲者や副題を付け足さず、song_title の値だけを
+// 曲名として表示・保存する。artist は空欄にする）。
+// TJAnalyzer形式でないテキストには null を返し、呼び出し側が従来の
+// JSON／スプレッドシート取り込みに回せるようにする。形式らしいのに
+// 必要な列がない・点数が数値でない場合はエラーにする。
+function parseTJAnalyzerCSV(text){
+  text=String(text||"").replace(/^\ufeff/,"");
+  if(!text.trim()) return null;
+  var firstLine=text.split(/\r?\n/)[0]||"";
+  var delim=(firstLine.indexOf("\t")>=0 && firstLine.indexOf(",")<0)?"\t":",";
+  var rows=parseCSVRows(text, delim);
+  var headerIdx=-1, col={};
+  for(var i=0;i<Math.min(rows.length,10);i++){
+    var m={};
+    rows[i].forEach(function(cell,j){
+      var h=String(cell).trim();
+      if(h && m[h]==null) m[h]=j;
+    });
+    if(m.format_version!=null && m.song_id!=null && m.song_title!=null){
+      headerIdx=i; col=m; break;
+    }
+  }
+  if(headerIdx<0) return null;
+  var required=["tournament_name","team_name","team_order","team_member_order",
+                "contest_name","comment_requested","max_tie_count"];
+  var missing=required.filter(function(k){ return col[k]==null; });
+  if(missing.length)
+    throw new Error("TJAnalyzer評価用CSVに必要な列（"+missing.join("、")+"）がありません");
+  function get(row,key){
+    var j=col[key];
+    return (j==null||j>=row.length)?"":String(row[j]);
+  }
+  function getT(row,key){ return get(row,key).trim(); }
+  var name="", maxTieRaw="", bySong={}, order=[], rawEvals=[], selfTeam={};
+  var evaluatorNames=[], seenEvaluatorName={};
+  rows.slice(headerIdx+1).forEach(function(row,idx){
+    if(!row.some(function(c){ return String(c).trim()!==""; })) return;
+    if(!name) name=getT(row,"tournament_name");
+    if(!maxTieRaw) maxTieRaw=getT(row,"max_tie_count");
+    var evaluator=getT(row,"evaluator_name");
+    if(evaluator && !seenEvaluatorName[evaluator]){
+      seenEvaluatorName[evaluator]=1; evaluatorNames.push(evaluator);
+    }
+    // 評価者のチームは is_self=TRUE の行のチームから推定する（なければ空）
+    if(truthy(getT(row,"is_self")) && evaluator && !selfTeam[evaluator])
+      selfTeam[evaluator]=getT(row,"team_name");
+    var songId=getT(row,"song_id")||("__row"+idx);
+    var song=getT(row,"song_title");
+    if(!bySong[songId]){
+      if(!song) return;
+      var rec={songId:songId, idx:idx,
+        teamOrder:parseFloat(getT(row,"team_order")),
+        memberOrder:parseFloat(getT(row,"team_member_order")),
+        team:getT(row,"team_name")||"（チーム未設定）",
+        teamNo:getT(row,"team_order"),
+        song:song, compName:getT(row,"contest_name"),
+        requestComment:truthy(getT(row,"comment_requested"))};
+      bySong[songId]=rec; order.push(rec);
+    }
+    var scoreRaw=getT(row,"score");
+    if(scoreRaw!==""){
+      var score=Number(scoreRaw);
+      if(!isFinite(score))
+        throw new Error("点数「"+scoreRaw+"」が数値ではありません（"+(song||songId)+"）");
+      rawEvals.push({evaluator:evaluator, songId:songId, score:score,
+        favorite:truthy(getT(row,"favorite")), comment:get(row,"comment")});
     }
   });
   if(!order.length)
