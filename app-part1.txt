@@ -766,6 +766,37 @@ button.mode-card:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(0,122,255,
 .load-sub.json{border-top:.5px solid var(--sep);padding-top:14px}
 .load-card .row{margin-top:8px}
 .load-empty-acts{margin-top:14px;padding-top:14px;border-top:.5px solid var(--sep)}
+
+/* 主催者モード「CSVを1から作る」: チームごとのブロックに譜面行を並べる。
+   iPhone幅では曲名を全幅にし、大会名義・感想希望・削除を次の行に収める */
+#builderCard.animating{overflow:hidden;
+  transition:height .36s var(--ios),opacity .28s ease,
+    padding-top .36s var(--ios),padding-bottom .36s var(--ios),
+    margin-top .36s var(--ios),margin-bottom .36s var(--ios)}
+.builder-team{background:var(--bg);border-radius:16px;padding:12px;margin-top:12px}
+.builder-team-head{display:flex;gap:8px;align-items:center}
+.builder-team-head label{flex:none}
+.builder-team-head input{flex:1;min-width:0;background:var(--card)}
+.builder-team-head .btn{flex:none}
+.builder-song{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) auto auto;
+  gap:8px;align-items:center;margin-top:8px}
+.builder-song input[type=text]{min-width:0;width:100%;background:var(--card)}
+.builder-req{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.builder-req label{white-space:nowrap}
+.builder-add-song{margin-top:10px}
+.builder-paste{margin-top:16px;padding-top:14px;border-top:.5px solid var(--sep)}
+.builder-paste textarea{margin-top:8px;min-height:96px}
+.builder-meta{margin-top:12px;font-weight:600}
+.builder-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.builder-actions .btn{flex:1 1 auto}
+.builder-sub-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+@media (max-width:640px){
+  .builder-team{padding:11px}
+  .builder-song{grid-template-columns:minmax(0,1fr) auto auto}
+  .builder-song-input{grid-column:1/-1}
+  .builder-actions .btn{flex:1 1 100%}
+  .builder-sub-actions .btn{flex:1 1 auto}
+}
 </style>
 </head>
 <body>
@@ -841,6 +872,12 @@ var formListOpen = false;
 // 未読み込み（譜面なし）のときはこの値にかかわらず大きく表示する。
 // CSV／JSONの読み込みが完了したら false に戻して自動で畳む。
 var loadCardOpen = false;
+// 主催者モード「CSVを1から作る」の入力途中データ（下書き）。
+// 現在の大会データ（state）とは別に持ち、「現在の大会データに反映する」
+// を押したときだけ state を置き換える（既存データがある場合は確認あり）。
+// 配布用CSVは下書きから直接出力できる。保存はしない（反映後は state が保存される）。
+var builderOpen = false, builderDraft = null, builderPasteVal = "",
+    builderStatus = "", builderSeq = 0, pendingBuilderFocus = null;
 // アニメーション用（表示だけ。データや入力保持には影響しない）
 var modeInitialized = false, viewAnimTimer = null;
 var prevDist = null;              // 点数分布バーの直前の高さ（%）
@@ -1091,7 +1128,7 @@ var TUTORIAL_STEPS = [
   {kicker:"はじめに", title:"まず、譜面を読み込みます",
    body:'<p>このページを初めて開くと、まず「評価者モード」か「主催者モード」かを選ぶ画面が出ます。評価者を選ぶと、配布された評価用CSVを読み込むステップへ進みます（配布用JSONも選べ、「あとで読み込む」で飛ばすこともできます）。選んだモードは保存されて次回もそのモードで開き、後から画面上部の切り替えでいつでも変更できます。</p>'+
      '<ol class="tut-steps">'+
-     '<li><b>主催者の方</b><span>「主催者モード」でスプレッドシートURLやCSVを取り込み、評価者へ配る配布用JSONを作ります。集まった評価の集計もここで行います。</span></li>'+
+     '<li><b>主催者の方</b><span>「主催者モード」で「CSVを1から作る」から大会と譜面を入力するか、スプレッドシートURLやCSVを取り込んで、評価者へ配る配布用CSV／JSONを作ります。集まった評価の集計もここで行います。</span></li>'+
      '<li><b>評価者の方</b><span>「評価者モード」で主催者から受け取った配布用JSONやTJAnalyzer評価用CSVを読み込み、点数・お気に入り・感想を入力して提出JSONを返します。</span></li>'+
      '</ol>'+
      '<p style="margin-top:12px"><button type="button" class="btn sub small" onclick="jumpTutDemo()">評価入力を触って試す（練習ページへ）</button></p>'+
@@ -1101,12 +1138,114 @@ var TUTORIAL_STEPS = [
      '<li>ブラウザのサイトデータを消すと消えるため、節目ごとにバックアップがおすすめです。</li></ul></div>'},
   {kicker:"主催者モード", title:"譜面を取り込んで配布する",
    body:'<ol class="tut-steps">'+
-     '<li><b>譜面を取り込む</b><span>スプレッドシートのURLを貼って「取り込む」を押します。うまくいかない場合はCSV／TSVファイル、または表の貼り付けでも取り込めます。シートは「リンクを知っている全員が閲覧可」の共有設定が必要です。</span></li>'+
+     '<li><b>譜面を用意する</b><span>「CSVを1から作る」を開くと、大会名・点数かぶり許容数・チームと譜面（曲名・大会名義・感想希望）を入力して大会を作れます。「チーム名,曲名,大会名義」の行をまとめて貼り付けることもできます。作ったら「現在の大会データに反映する」を押してください（既存データがある場合は上書き確認が出ます）。スプレッドシートのURLを貼って取り込む方法や、CSV／TSVファイル・表の貼り付けでも取り込めます（シートは「リンクを知っている全員が閲覧可」の共有設定が必要です）。</span></li>'+
      '<li><b>大会名と点数被り許容数を設定</b><span>「大会設定」で大会名を入力します。同じ点数を何回まで使えるか（初期値は5回、0で制限なし）もここで決めます。</span></li>'+
      '<li><b>感想希望をONにする</b><span>譜面一覧で、感想がほしい譜面の「感想希望」トグルをONにします（取り込み直後は全譜面OFFです）。</span></li>'+
-     '<li><b>配布用JSONを渡す</b><span>「配布と回収」から配布用ファイルを出力するか、「配布用JSONをコピー」して評価者に渡してください。評価者はこのページを開き、そのJSONを読み込むと評価を始められます。</span></li>'+
+     '<li><b>配布用CSV／JSONを渡す</b><span>「CSVを1から作る」の「配布用CSVをダウンロード」や「配布と回収」の「配布用CSVを出力」でTJAnalyzer評価用CSV（大会名_評価用.csv）を出力できます（コピーもできます）。配布用JSONファイルの出力・コピーも使えます。評価者はこのページやTJAnalyzer（Participant）で読み込むと評価を始められます。</span></li>'+
      '</ol>'},
   {kicker:"評価者モード", title:"譜面を読み込んで評価する",
    body:'<ol class="tut-steps">'+
      '<li><b>配布用JSON／評価用CSVを読み込む</b><span>主催者から受け取った配布用JSONをファイルで開くか、「JSONを貼り付けて読み込む」に貼ってください。配布されたTJAnalyzer評価用CSVと配布用JSONは、評価者画面先頭の「TJAnalyzer評価用CSVとJSONを読み込む」枠で読み込めます。提出JSONや点数入りの評価用CSVを読み込むと、入力済みの評価も引き継がれます。TJAnalyzerの提出／途中保存CSVでは、evaluator_name（本名義）は「あなたについて」の本名義欄に入り、大会名義（評価者名）は上書きされません（空欄のままなので、後から入力しても評価は消えません）。</span></li>'+
-     '<li><b>自分のチームと評価者名を設定</b><span>「あなたについて」で、自分のチーム（例：チームA）と大会名義（例：タロウ）を設定してください。本名義（例：山田太郎）はTJAnalyzer形式に変換するときの evaluator_name に使われます。自分のチームの譜面は評価対象から自動で
+     '<li><b>自分のチームと評価者名を設定</b><span>「あなたについて」で、自分のチーム（例：チームA）と大会名義（例：タロウ）を設定してください。本名義（例：山田太郎）はTJAnalyzer形式に変換するときの evaluator_name に使われます。自分のチームの譜面は評価対象から自動で外れます。</span></li>'+
+     '<li><b>点数・お気に入り・感想を入力</b><span>「評価する譜面」は基本、検索枠だけが表示されます。曲名・チーム名などで検索すると該当譜面（同じチームの他の曲も一緒）が出るので、点数を入れ、気に入ったら♥、必要なら感想を開いて書いて「保存」を押してください。「すべて表示」を押すと全譜面を開けます。</span></li>'+
+     '<li><b>見直す</b><span>「評価済み一覧」は点数ごとに閉じて表示され、見出しをタップすると開きます。行をタップすればその場で修正でき、お気に入りや点数で絞り込んで画像保存もできます。</span></li>'+
+     '</ol>'},
+  {kicker:"点数のルール", title:"点数の目安と制限",
+   body:'<p>点数は0〜100点で入力します。付け方の目安は次のとおりです。</p>'+
+     '<div class="tut-callout"><b>点数の目安</b><ul>'+
+     '<li>良譜面は70点くらい。</li>'+
+     '<li>全体の平均は65〜80点、自分の平均は70〜75点くらいが目安です。</li>'+
+     '<li>最高点は80〜89点、最低点は50〜60点くらいに収まるとバランスが取りやすくなります。</li></ul></div>'+
+     '<div class="tut-callout"><b>制限と必須条件</b><ul>'+
+     '<li>同じ点数が使える回数には上限があります（大会設定の「点数被り許容数」、初期値は5回。0の大会では制限なし）。入力欄の下に「○点は現在n回使用中」と表示され、上限に達すると保存できません。</li>'+
+     '<li>50点未満を付ける場合は、感想200文字以上が必須です。</li>'+
+     '<li>感想希望がONの譜面は、「自分の感想希望」もONにしていると感想が必須になります。</li></ul></div>'+
+     '<p style="margin-top:14px">次のページで、実際に点数を入れたときの反応をその場で試せます。</p>'},
+  {kicker:"実演・評価の練習", title:"触って試す：入力したときの反応", demo:true,
+   body:'<p>説明だけでなく、その場で触って試せます。下の練習用譜面に点数を入れたり、♥や感想を押したり、保存したりすると、本番と同じ反応が返ってきます。</p>'+
+     '<div class="tut-callout"><b>練習用です</b><ul>'+
+     '<li>ここで入力・保存しても、本物の評価データには保存されません（提出にも含まれません）。</li>'+
+     '<li>あなたはチームAの評価者という設定です。自分のチームの譜面は評価対象に出ません。</li>'+
+     '<li>点数被りの上限は5回で、最初から70点が4回、80点が5回使われている状態から始まります。</li></ul></div>'+
+     '<div id="tutDemo"></div>'},
+  {kicker:"提出と集計", title:"提出JSONを返して集計する",
+   body:'<ol class="tut-steps">'+
+     '<li><b>評価者が提出する</b><span>評価が終わったら「提出用ファイルを出力」するか「提出JSONをコピー」して、主催者に送ってください。フォームへ手入力する場合は、見出しをタップして開く「フォーム入力用一覧」のTSVコピーが便利です。</span></li>'+
+     '<li><b>主催者が取り込む</b><span>「配布と回収」で提出ファイルをまとめて取り込むか、提出JSONを貼り付けます。自己チームへの評価は自動でスキップされ、同じ評価者の再提出は上書きされます。</span></li>'+
+     '<li><b>集計を見る</b><span>順位は最低点除外平均順に表示され、チーム別集計や集計・感想一覧のCSV出力もできます。</span></li>'+
+     '<li><b>TJAnalyzer形式に変換</b><span>主催者・評価者どちらのモードにもある「TJAnalyzer形式に変換」の枠で、現在のデータや、JSONファイル・貼り付けたJSONをTJAnalyzer形式のCSVに変換してダウンロード／コピーできます。変換CSVの本名義（evaluator_name）は、評価者モード「あなたについて」の本名義欄か枠内の入力欄で指定でき（両者は連動します。例：山田太郎）、初期値は空欄です（空欄ならJSONの評価者名をそのまま使います。入力値は保存されます）。TJAnalyzerの提出／途中保存CSVを読み込むと、evaluator_name はこの本名義欄に入り、大会名義（例：タロウ）は上書きされません。変換しても現在のデータは変わりません。</span></li>'+
+     '<li><b>やり直したいとき</b><span>評価者は「自分の評価をリセット」、主催者は「空の状態に戻す」で消せます。保存データを全部消して、モード選択画面から始まる初めて開いたときの状態に戻す「オールリセット」もあります。どちらも確認ダイアログが出て、元に戻せないため、先にJSONで控えてください。</span></li>'+
+     '</ol>'+
+     '<p style="margin-top:14px">この説明は、画面上部の「使い方」ボタンからいつでも見直せます。</p>'}
+];
+// ---- チュートリアル内「評価の練習」（実演） ----
+// 本番の評価カードと同じUI・同じ文言で反応を試せる。状態は tutDemo の中だけに
+// 持ち、state / localStorage には一切触れないので本物の評価に影響しない。
+// 最初から70点×4回・80点×5回が使用中の設定にして、被り表示・あと1回で上限・
+// 上限到達（保存不可）をすぐ試せるようにする。
+var TUT_DEMO_LIMIT = 5;
+var TUT_DEMO_CARDS = [
+  {song:"サンプル曲", team:"チームB", name:"タロウ"},
+  {song:"サンプル曲2", team:"チームC", name:"ハナコ"}
+];
+var TUT_DEMO_BASE = [
+  {song:"練習済みの曲A", score:80, favorite:true},
+  {song:"練習済みの曲B", score:80, favorite:false},
+  {song:"練習済みの曲C", score:80, favorite:false},
+  {song:"練習済みの曲D", score:80, favorite:false},
+  {song:"練習済みの曲E", score:80, favorite:false},
+  {song:"練習済みの曲F", score:70, favorite:false},
+  {song:"練習済みの曲G", score:70, favorite:true},
+  {song:"練習済みの曲H", score:70, favorite:false},
+  {song:"練習済みの曲I", score:70, favorite:false}
+];
+var tutDemo = null;   // 練習の状態（使い方を開くたびに初期化）
+var tutGoDemo = null; // 表示中のチュートリアルを練習ページへ飛ばす関数
+function jumpTutDemo(){ if(tutGoDemo) tutGoDemo(); }
+function tutDemoFresh(){
+  return {
+    cards: TUT_DEMO_CARDS.map(function(){
+      return {score:"", fav:false, comment:"", open:false,
+              saved:null, status:"", statusErr:false};
+    }),
+    tried: {score:false, fav:false, comment:false, warn:false, save:false},
+    openGroups: {}, justSaved: -1, msg: ""
+  };
+}
+function tutDemoUsedSongs(score, excludeCard){
+  var songs = [];
+  TUT_DEMO_BASE.forEach(function(r){ if(r.score===score) songs.push(r.song); });
+  tutDemo.cards.forEach(function(c, i){
+    if(i!==excludeCard && c.saved && c.saved.score===score)
+      songs.push(TUT_DEMO_CARDS[i].song);
+  });
+  return songs;
+}
+function tutDemoCardHTML(i){
+  var meta = TUT_DEMO_CARDS[i], c = tutDemo.cards[i];
+  var badge = commentBadgeInfo(c.comment, false, c.score);
+  var h = '<div class="entry" id="tut-demo-card-'+i+'">';
+  h += '<div class="song">'+esc(meta.song)+
+    '<span class="badge demo-saved-badge'+(c.saved?"":" hidden")+
+    '" id="tut-demo-saved-'+i+'">'+
+    (c.saved ? "評価済み "+c.saved.score+"点" : "")+'</span></div>';
+  h += '<div class="meta">'+esc(meta.team)+' / '+esc(meta.name)+'</div>';
+  h += '<div class="eval-row">';
+  h += '<label class="ctl-label" for="tut-demo-score-'+i+'">点数</label>';
+  h += '<input type="number" min="0" max="100" step="1" inputmode="numeric" '+
+    'enterkeyhint="done" autocomplete="off" class="score-input" '+
+    'id="tut-demo-score-'+i+'" placeholder="点数" aria-label="点数（0〜100）" value="'+
+    esc(c.score)+'" onfocus="this.select()" '+
+    'onkeydown="tutDemoScoreEnter(event,'+i+')" '+
+    'oninput="tutDemoInput('+i+')">';
+  h += '<button type="button" class="fav-btn'+(c.fav?" on":"")+
+    '" id="tut-demo-fav-'+i+'" aria-pressed="'+(c.fav?"true":"false")+
+    '" aria-label="お気に入り" title="お気に入り" onclick="tutDemoFav(this,'+i+')">'+
+    '<span class="heart" aria-hidden="true">'+(c.fav?"♥":"♡")+'</span>'+
+    '<span class="fav-text">お気に入り</span></button>';
+  h += '<button type="button" class="comment-toggle" id="tut-demo-comment-toggle-'+i+
+    '" aria-expanded="'+(c.open?"true":"false")+
+    '" aria-controls="tut-demo-comment-wrap-'+i+
+    '" onclick="tutDemoToggleComment('+i+')">感想'+
+    '<span class="comment-badge '+badge.cls+'" id="tut-demo-comment-badge-'+i+'">'+
+    esc(badge.text)+'</
