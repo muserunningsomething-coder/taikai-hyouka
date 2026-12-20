@@ -1,33 +1,4 @@
-m={};
-    rows[i].forEach(function(cell,j){
-      var h=String(cell).trim();
-      if(h && m[h]==null) m[h]=j;
-    });
-    if(m.format_version!=null && m.song_id!=null && m.song_title!=null){
-      headerIdx=i; col=m; break;
-    }
-  }
-  if(headerIdx<0) return null;
-  var required=["tournament_name","team_name","team_order","team_member_order",
-                "contest_name","comment_requested","max_tie_count"];
-  var missing=required.filter(function(k){ return col[k]==null; });
-  if(missing.length)
-    throw new Error("TJAnalyzer評価用CSVに必要な列（"+missing.join("、")+"）がありません");
-  function get(row,key){
-    var j=col[key];
-    return (j==null||j>=row.length)?"":String(row[j]);
-  }
-  function getT(row,key){ return get(row,key).trim(); }
-  var name="", maxTieRaw="", bySong={}, order=[], rawEvals=[], selfTeam={};
-  rows.slice(headerIdx+1).forEach(function(row,idx){
-    if(!row.some(function(c){ return String(c).trim()!==""; })) return;
-    if(!name) name=getT(row,"tournament_name");
-    if(!maxTieRaw) maxTieRaw=getT(row,"max_tie_count");
-    var evaluator=getT(row,"evaluator_name");
-    // 評価者のチームは is_self=TRUE の行のチームから推定する（なければ空）
-    if(truthy(getT(row,"is_self")) && evaluator && !selfTeam[evaluator])
-      selfTeam[evaluator]=getT(row,"team_name");
-    var songId=getT(row,"song_id")||("__row"+idx);
+"+idx);
     var song=getT(row,"song_title");
     if(!bySong[songId]){
       if(!song) return;
@@ -167,6 +138,7 @@ function clearTransientState(full){
   drafts={}; commentOpen={}; formCommentOpen={};
   editingId=null; editDraft=null; editCommentOpen=false; editClosingId=null;
   scoredOpen={}; scoredFilter={type:"all",min:75};
+  scoredMinPanelOpen=false; scoredColsPanelOpen=false;
   evalListOpen=false; formListOpen=false; loadCardOpen=false;
   if(full){
     orgSearchVal=""; evalSearchVal="";
@@ -582,26 +554,52 @@ function renderEval(){
     h += '<button type="button" class="chip'+(scoredFilter.type==="fav"?" on":"")+
       '" id="scoredChipFav" aria-pressed="'+(scoredFilter.type==="fav")+
       '" onclick="setScoredFilter(\'fav\')"><span class="heart" aria-hidden="true">♥</span> お気に入りのみ</button>';
-    h += '<select class="chip-select'+(scoredFilter.type==="min"?" on":"")+
-      '" id="scoredMinSelect" aria-label="点数で絞り込み" onchange="setScoredMinFilter(this.value)">';
-    h += '<option value=""'+(scoredFilter.type!=="min"?" selected":"")+'>点数以上</option>';
+    // 「○点以上」はネイティブselectだとiPhoneでメニューが重なって崩れるため、
+    // タップでその場にチップパネルを展開して選ぶ（重ならず折り返して収まる）
+    h += '<button type="button" class="chip'+(scoredFilter.type==="min"?" on":"")+
+      '" id="scoredMinToggle" aria-expanded="'+scoredMinPanelOpen+
+      '" aria-controls="scoredMinPanel" aria-label="点数で絞り込み"'+
+      ' onclick="toggleScoredPanel(\'min\')">'+
+      (scoredFilter.type==="min" ? scoredFilter.min+'点以上' : '点数以上')+
+      '<span class="chip-chev" aria-hidden="true">▾</span></button>';
+    h += '</div>';
+    h += '<div class="chip-panel'+(scoredMinPanelOpen?'':' hidden')+
+      '" id="scoredMinPanel" role="group" aria-label="点数で絞り込み">'+
+      '<span class="chip-panel-label">何点以上を表示しますか</span>'+
+      '<div class="chip-panel-row">';
     [60,65,70,75,80,85,90].forEach(function(n){
-      h += '<option value="'+n+'"'+
-        (scoredFilter.type==="min"&&scoredFilter.min===n?" selected":"")+'>'+n+'点以上</option>';
+      var on=scoredFilter.type==="min"&&scoredFilter.min===n;
+      h += '<button type="button" class="chip'+(on?" on":"")+
+        '" aria-pressed="'+on+'" onclick="setScoredMinFilter('+n+')">'+
+        n+'点以上</button>';
     });
-    h += '</select></div>';
+    h += '</div></div>';
+    var colsLabel = scoredImageCols==="auto"
+      ? '列数：自動（'+resolveScoredImageCols(filtered.length,"auto")+'列）'
+      : '列数：'+scoredImageCols+'列';
     h += '<div class="scored-actions"><span class="scored-count">'+
       (scoredFilter.type==="all"
         ? sorted.length+'件'
         : filtered.length+'件 / 全'+sorted.length+'件')+'</span>'+
       '<span class="image-cols-wrap">'+
-      '<select class="chip-select" id="scoredImageColsSelect" aria-label="画像の列数" onchange="setScoredImageCols(this.value)">'+
-      '<option value="auto"'+(scoredImageCols==="auto"?" selected":"")+'>列数：自動（'+resolveScoredImageCols(filtered.length,"auto")+'列）</option>'+
-      '<option value="1"'+(scoredImageCols==="1"?" selected":"")+'>1列</option>'+
-      '<option value="2"'+(scoredImageCols==="2"?" selected":"")+'>2列</option>'+
-      '<option value="3"'+(scoredImageCols==="3"?" selected":"")+'>3列</option>'+
-      '</select>'+
+      '<button type="button" class="chip" id="scoredColsToggle"'+
+      ' aria-expanded="'+scoredColsPanelOpen+'" aria-controls="scoredColsPanel"'+
+      ' aria-label="画像の列数" onclick="toggleScoredPanel(\'cols\')">'+
+      '<span id="scoredColsToggleLabel">'+colsLabel+'</span>'+
+      '<span class="chip-chev" aria-hidden="true">▾</span></button>'+
       '<button type="button" class="btn small scored-image-btn" onclick="saveScoredImage()">画像で保存</button></span></div>';
+    h += '<div class="chip-panel'+(scoredColsPanelOpen?'':' hidden')+
+      '" id="scoredColsPanel" role="group" aria-label="画像の列数">'+
+      '<span class="chip-panel-label">画像の列数</span>'+
+      '<div class="chip-panel-row">';
+    [['auto','自動（'+resolveScoredImageCols(filtered.length,"auto")+'列）'],
+     ['1','1列'],['2','2列'],['3','3列']].forEach(function(c){
+      var on=scoredImageCols===c[0];
+      h += '<button type="button" class="chip'+(on?" on":"")+
+        '" data-cols-choice="'+c[0]+'" aria-pressed="'+on+
+        '" onclick="setScoredImageCols(\''+c[0]+'\')">'+c[1]+'</button>';
+    });
+    h += '</div></div>';
     h += '<div class="status" id="scoredImageStatus" aria-live="polite"></div></div>';
     if(!filtered.length){
       h += '<div class="scored-empty">'+
@@ -1076,6 +1074,7 @@ function rerenderScored(focusId){
 function setScoredFilter(type){
   if(scoredFilter.type!==type) scoredOpen={}; // 絞り込み切替時は閉じた状態に戻す
   scoredFilter.type=type;
+  scoredMinPanelOpen=false;
   rerenderScored(type==="fav"?"scoredChipFav":"scoredChipAll");
 }
 function setScoredMinFilter(v){
@@ -1083,7 +1082,30 @@ function setScoredMinFilter(v){
   if(!isFinite(n)) return;
   if(scoredFilter.type!=="min"||scoredFilter.min!==n) scoredOpen={};
   scoredFilter={type:"min",min:n};
-  rerenderScored("scoredMinSelect");
+  scoredMinPanelOpen=false;
+  rerenderScored("scoredMinToggle");
+}
+// 「○点以上」／列数のチップパネルの開閉。再描画せずその場で開閉するので、
+// 入力途中の修正パネルやスクロール位置が消えない。片方を開くと他方は閉じる。
+function toggleScoredPanel(which){
+  if(which==="min"){
+    scoredMinPanelOpen=!scoredMinPanelOpen;
+    if(scoredMinPanelOpen) scoredColsPanelOpen=false;
+  }else{
+    scoredColsPanelOpen=!scoredColsPanelOpen;
+    if(scoredColsPanelOpen) scoredMinPanelOpen=false;
+  }
+  syncScoredPanels();
+}
+function syncScoredPanels(){
+  var mp=document.getElementById("scoredMinPanel"),
+      mt=document.getElementById("scoredMinToggle"),
+      cp=document.getElementById("scoredColsPanel"),
+      ct=document.getElementById("scoredColsToggle");
+  if(mp) mp.classList.toggle("hidden",!scoredMinPanelOpen);
+  if(mt) mt.setAttribute("aria-expanded",scoredMinPanelOpen?"true":"false");
+  if(cp) cp.classList.toggle("hidden",!scoredColsPanelOpen);
+  if(ct) ct.setAttribute("aria-expanded",scoredColsPanelOpen?"true":"false");
 }
 // 点数グループの開閉。再描画せずその場で高さアニメーションするので、
 // 開いている修正パネルの入力途中やスクロール位置が消えない。
@@ -1438,8 +1460,16 @@ function showScoredImageModal(rows,totalCount,filename){
       var v=btn.getAttribute("data-cols");
       if(v===String(scoredImageCols)) return;
       scoredImageCols=v;
-      var sel=document.getElementById("scoredImageColsSelect");
-      if(sel) sel.value=v;
+      // 一覧側の列数チップ（表示とパネル内の選択状態）も合わせる
+      var lbl=document.getElementById("scoredColsToggleLabel");
+      if(lbl) lbl.textContent = v==="auto"
+        ? "列数：自動（"+resolveScoredImageCols(rows.length,"auto")+"列）"
+        : "列数："+v+"列";
+      document.querySelectorAll("#scoredColsPanel .chip").forEach(function(b){
+        var on=b.getAttribute("data-cols-choice")===v;
+        b.classList.toggle("on",on);
+        b.setAttribute("aria-pressed",on?"true":"false");
+      });
       try{
         generate();
         refresh(cols+"列で作り直しました。画像を長押しすると保存できます");
@@ -1494,6 +1524,8 @@ function showScoredImageModal(rows,totalCount,filename){
 }
 function setScoredImageCols(v){
   scoredImageCols=(v==="1"||v==="2"||v==="3")?v:"auto";
+  scoredColsPanelOpen=false;
+  rerenderScored("scoredColsToggle");
 }
 function saveScoredImage(){
   var all=sortedScoredRows();
