@@ -1,23 +1,4 @@
-"+idx);
-    var song=getT(row,"song_title");
-    if(!bySong[songId]){
-      if(!song) return;
-      var rec={songId:songId, idx:idx,
-        teamOrder:parseFloat(getT(row,"team_order")),
-        memberOrder:parseFloat(getT(row,"team_member_order")),
-        team:getT(row,"team_name")||"（チーム未設定）",
-        teamNo:getT(row,"team_order"),
-        song:song, compName:getT(row,"contest_name"),
-        requestComment:truthy(getT(row,"comment_requested"))};
-      bySong[songId]=rec; order.push(rec);
-    }
-    var scoreRaw=getT(row,"score");
-    if(scoreRaw!==""){
-      var score=Number(scoreRaw);
-      if(!isFinite(score))
-        throw new Error("点数「"+scoreRaw+"」が数値ではありません（"+(song||songId)+"）");
-      rawEvals.push({evaluator:evaluator, songId:songId, score:score,
-        favorite:truthy(getT(row,"favorite")), comment:get(row,"comment")});
+thy(getT(row,"favorite")), comment:get(row,"comment")});
     }
   });
   if(!order.length)
@@ -48,6 +29,12 @@
   });
   var teamByEntryId={};
   entries.forEach(function(e){ teamByEntryId[e.id]=e.team; });
+  // evaluator_name が1人分だけなら、点数行だけ空欄になっている評価も
+  // その本名義の評価として扱う
+  if(evaluatorNames.length===1)
+    rawEvals.forEach(function(ev){
+      if(!ev.evaluator) ev.evaluator=evaluatorNames[0];
+    });
   var evaluations=[], evalIndex={}, skippedSelf=0;
   rawEvals.forEach(function(ev){
     var entryId=idBySong[ev.songId];
@@ -76,9 +63,11 @@
       evaluatorList.push({name:ev.evaluator, team:ev.evaluatorTeam});
     }
   });
+  var tjEvaluator=(col.evaluator_name!=null && evaluatorNames.length===1)
+    ? {name:evaluatorNames[0], team:selfTeam[evaluatorNames[0]]||""} : null;
   return {name:name, duplicateLimit:duplicateLimit, entries:entries,
     evaluations:evaluations, skippedSelf:skippedSelf,
-    evaluatorList:evaluatorList};
+    evaluatorList:evaluatorList, tjEvaluator:tjEvaluator};
 }
 // TJAnalyzer評価用CSVなら現在のデータを置き換えて true、形式でなければ
 // false を返す（不正なCSVは例外）。置き換えの確認・評価者の引き継ぎ・
@@ -92,14 +81,18 @@ function applyTJAnalyzerCSV(text, isEval, onApplied){
       state.evaluations.length+"件を取り込みました";
     if(d.skippedSelf)
       msg+="（自チームへの評価"+d.skippedSelf+"件はスキップしました）";
-    if(isEval && d.evaluatorList.length===1 && !d.evaluatorList[0].team &&
-       d.evaluations.length && !me.team)
-      msg+="。評価者「"+d.evaluatorList[0].name+
-        "」の評価として表示しています。自分のチームを選ぶと、そのチームの譜面が評価対象から外れて評価も引き継がれます";
+    if(d.tjEvaluator){
+      msg+="。evaluator_name「"+d.tjEvaluator.name+
+        "」は本名義欄に入れました（大会名義は"+
+        (me.name?"「"+me.name+"」のままです":"空欄のままです。「あなたについて」で入力しても評価は消えません")+"）";
+      if(isEval && d.evaluations.length && !me.team)
+        msg+="。本名義「"+d.tjEvaluator.name+
+          "」の評価として表示しています。自分のチームを選ぶと、そのチームの譜面が評価対象から外れて評価も引き継がれます";
+    }
     if(isEval){ tjCsvStatus=msg; evalStatus=""; }
     else orgStatus=msg;
     if(onApplied) onApplied();
-  });
+  }, {tjEvaluator:d.tjEvaluator});
   return true;
 }
 function tjCsvError(e){
@@ -205,29 +198,65 @@ function allReset(){
 }
 
 // ================= 評価者モード =================
+// 本名義（TJAnalyzerの evaluator_name）。大会名義（me.name）とは別に持ち、
+// 提出／途中保存CSVを読み込んだときは evaluator_name がこちらに入る。
+function realName(){ return String(tjNameVal||"").trim(); }
+// 表示・保存に使う自分の名前。大会名義があればそれ、なければ本名義。
+function myName(){ return me.name || realName(); }
+// 自分の評価かどうか。TJAnalyzer CSVから引き継いだ評価は evaluator が
+// 本名義のままなので、大会名義が空欄でも、後から大会名義を入力しても、
+// 本名義でも一致させて自分の評価として表示し続ける。
+function isMyEvaluation(ev){
+  if(ev.evaluatorTeam!==me.team) return false;
+  if(me.name && ev.evaluator===me.name) return true;
+  var rn=realName();
+  return !!rn && ev.evaluator===rn;
+}
+// 大会名義（評価者名）の入力。TJAnalyzer CSVから本名義で引き継いだ評価は、
+// 大会名義を入力した時点で evaluator を大会名義に寄せる（提出JSON等で
+// 本名義と大会名義が混ざらないように）。入力のたびに呼ばれるため、
+// 直前の大会名義・本名義のどちらで付いている評価も追随させる。
+// 大会名義を空に戻したときは本名義に戻し、評価が消えないようにする。
+function onMeNameChange(v){
+  var prev=me.name, next=String(v||"").trim(), rn=realName();
+  me.name=next; saveMe();
+  if(prev===next || !state) return;
+  var target=next || rn;
+  if(!target) return;
+  var changed=false;
+  state.evaluations.forEach(function(ev){
+    if(ev.evaluatorTeam!==me.team && ev.evaluatorTeam) return;
+    if((prev && ev.evaluator===prev) || (rn && ev.evaluator===rn)){
+      if(ev.evaluator!==target){ ev.evaluator=target; changed=true; }
+      if(!ev.evaluatorTeam && me.team){ ev.evaluatorTeam=me.team; changed=true; }
+    }
+  });
+  if(changed) save();
+}
 // 自分のチームを選んだら、チーム未設定の自分の評価（is_self のない
 // 提出CSVを取り込んだ場合など）をそのチームに引き継ぐ。これをしないと
 // チームを選んだ瞬間に取り込んだ評価が自分の評価として表示されなくなる。
+// 大会名義が未入力で本名義だけの場合も引き継ぐ。
 function onMeTeamChange(v){
   me.team=v; saveMe();
-  if(v && me.name){
-    var changed=false;
+  if(v && myName()){
+    var rn=realName(), changed=false;
     state.evaluations.forEach(function(ev){
-      if(ev.evaluator===me.name && !ev.evaluatorTeam){
+      if(!ev.evaluatorTeam &&
+         ((me.name && ev.evaluator===me.name) || (rn && ev.evaluator===rn))){
         ev.evaluatorTeam=v; changed=true;
       }
     });
     if(changed){
       save();
-      evalStatus="評価者「"+me.name+"」の評価をチーム「"+v+"」に引き継ぎました";
+      evalStatus="評価者「"+myName()+"」の評価をチーム「"+v+"」に引き継ぎました";
       tjCsvStatus="";
     }
   }
   render();
 }
 function myEvaluations(){
-  return state.evaluations.filter(function(ev){
-    return ev.evaluator===me.name && ev.evaluatorTeam===me.team; });
+  return state.evaluations.filter(isMyEvaluation);
 }
 function myEvalFor(entryId){
   var found=null;
@@ -237,7 +266,7 @@ function myEvalFor(entryId){
 // 自分の評価だけを全削除する。譜面データ・大会設定・他の評価者の評価・
 // 自分のチーム／評価者名は残す。入力途中の下書きも一緒に消す。
 function resetMyEvaluations(){
-  if(!me.team || !me.name){
+  if(!me.team || !myName()){
     showToast("先に自分のチームと評価者名を設定してください", true);
     return;
   }
@@ -250,13 +279,13 @@ function resetMyEvaluations(){
   var commentCount=mine.filter(function(ev){
     return ev.comment && ev.comment.trim(); }).length;
   var msg="自分の評価をリセットしますか？\n\n"+
-    "消えるもの: 「"+me.name+"」（"+me.team+"）の評価"+mine.length+
+    "消えるもの: 「"+myName()+"」（"+me.team+"）の評価"+mine.length+
       "件（点数・お気に入り"+favCount+"件・感想"+commentCount+"件）と、入力途中の下書き\n"+
     "残るもの: 譜面データ、大会設定、他の評価者の評価、あなたのチーム・評価者名\n\n"+
     "この操作は元に戻せません。必要な場合は先に「提出JSONをコピー」で控えてください。";
   showConfirm(msg, function(){
     state.evaluations=state.evaluations.filter(function(ev){
-      return !(ev.evaluator===me.name && ev.evaluatorTeam===me.team); });
+      return !isMyEvaluation(ev); });
     clearTransientState();
     evalStatus="自分の評価をリセットしました（"+mine.length+"件削除）";
     save(); render(); showToast(evalStatus);
@@ -441,7 +470,7 @@ function renderEval(){
       '<span class="sg-chevron" aria-hidden="true">›</span></button></h2></div>';
     h += '<div class="card load-card'+(loadOpen?'':' hidden')+'" id="loadCard">';
   }
-  h += '<div class="note">主催者から配布された評価用CSV／JSONを読み込むと、大会名・譜面・点数かぶり上限が反映されて評価を始められます。配布用（点数・評価なし）も、点数や評価が入っている提出／途中保存データも読み込め、入っている評価（点数・お気に入り・感想）は引き継がれます。読み込むと現在のデータは置き換わります（現在の評価が消える場合は確認ダイアログが出ます）。評価はこのブラウザに自動保存されます。</div>';
+  h += '<div class="note">主催者から配布された評価用CSV／JSONを読み込むと、大会名・譜面・点数かぶり上限が反映されて評価を始められます。配布用（点数・評価なし）も、点数や評価が入っている提出／途中保存データも読み込め、入っている評価（点数・お気に入り・感想）は引き継がれます。提出／途中保存CSVの evaluator_name は本名義として「あなたについて」の本名義欄に入り、大会名義（評価者名）は上書きされません。読み込むと現在のデータは置き換わります（現在の評価が消える場合は確認ダイアログが出ます）。評価はこのブラウザに自動保存されます。</div>';
 
   h += '<div class="load-sub first">TJAnalyzer評価用CSV（配布用／提出）</div>';
   h += '<div class="note" style="margin-top:2px">チーム名は team_name 列、曲名は song_title 列の値をそのまま使います（サブタイトルはなし。曲名に作曲者や副題は付け足しません）。</div>';
@@ -473,14 +502,14 @@ function renderEval(){
     h += '<option value="'+esc(t)+'"'+(t===me.team?" selected":"")+'>'+esc(t)+'</option>';
   });
   h += '</select>';
-  h += '<label>評価者名（大会名義）</label><input type="text" class="grow" placeholder="'+(empty?"譜面を読み込むと入力できます":"大会名義など")+'" value="'+esc(me.name)+
-       '" oninput="me.name=this.value.trim();saveMe()"'+dis+'></div>';
+  h += '<label>評価者名（大会名義）</label><input type="text" class="grow" placeholder="'+(empty?"譜面を読み込むと入力できます":"例：タロウ")+'" value="'+esc(me.name)+
+       '" oninput="onMeNameChange(this.value)"'+dis+'></div>';
   // 本名義は大会名義の下に置く。TJAnalyzer形式に変換するときの
   // evaluator_name として使い、変換枠の本名義入力欄と連動する（初期値は空欄）
   h += '<div class="row"><label for="tjName-me">本名義</label>'+
        '<input type="text" class="grow" id="tjName-me" value="'+esc(tjNameVal)+
-       '" placeholder="空欄なら評価者名（大会名義）のまま" autocomplete="off" oninput="setTjName(this.value)"></div>';
-  h += '<div class="note" style="margin-top:6px">TJAnalyzer形式に変換するとき、evaluator_name（本名義）としてこの名前を使います。下の変換枠の本名義入力欄と連動し、入力値は保存されます。空欄のときは評価者名（大会名義）をそのまま使います。</div>';
+       '" placeholder="例：山田太郎（空欄なら大会名義のまま）" autocomplete="off" oninput="setTjName(this.value,true)"></div>';
+  h += '<div class="note" style="margin-top:6px">TJAnalyzerの提出／途中保存CSVを読み込むと、evaluator_name（本名義）がここに入ります（大会名義は上書きされません。後から大会名義を入力しても、引き継いだ評価は消えません）。TJAnalyzer形式に変換するときも evaluator_name としてこの名前を使います。下の変換枠の本名義入力欄と連動し、入力値は保存されます。空欄のときは評価者名（大会名義）をそのまま使います。</div>';
   h += '<div class="row"><label>自分の感想希望</label>'+switchHTML(me.request,"me.request=this.checked;saveMe();render()",empty);
   h += '<span class="note">'+(empty?"譜面を読み込んだあとに設定できます。":"ONにすると、感想希望の譜面では感想が必須になります")+'</span></div></div>';
 
@@ -676,8 +705,8 @@ function renderEval(){
     (evalListOpen?"一覧を閉じる":"すべて表示（"+targets.length+"件）")+'</button></div>';
   if(empty){
     h += '<div class="note" style="margin-top:10px">評価する譜面はまだありません。上の「TJAnalyzer評価用CSVとJSONを読み込む」枠で配布用CSV／JSONを読み込むか、主催者モードでスプレッドシートURLやCSVを取り込んでください。</div>';
-  }else if(!me.team || !me.name){
-    h += '<div class="note" style="margin-top:10px">まず自分のチームと評価者名を入力してください。</div>';
+  }else if(!me.team || !myName()){
+    h += '<div class="note" style="margin-top:10px">まず自分のチームと評価者名（大会名義または本名義）を入力してください。</div>';
   }
   h += '<div class="note hidden" id="evalSearchEmpty" style="padding:14px 0 2px">検索に該当する譜面はありません。キーワードを変えてみてください。</div>';
   h += '<div class="entry-grid" id="evalEntryGrid">';
@@ -755,12 +784,12 @@ function renderEval(){
   h += '<span class="note">'+
     (empty
       ? '譜面を読み込んで評価すると、ここから自分の評価だけをリセットできるようになります。'
-      : !me.team || !me.name
-      ? '自分のチームと評価者名を設定すると、その評価だけをリセットできます。'
+      : !me.team || !myName()
+      ? '自分のチームと評価者名（大会名義または本名義）を設定すると、その評価だけをリセットできます。'
       : mine.length
-        ? '「'+esc(me.name)+'」（'+esc(me.team)+'）の評価'+mine.length+
+        ? '「'+esc(myName())+'」（'+esc(me.team)+'）の評価'+mine.length+
           '件だけを削除します。譜面データ・大会設定・他の評価者の評価は残ります（押すと確認ダイアログが出ます）。'
-        : '「'+esc(me.name)+'」（'+esc(me.team)+'）の評価はまだないため、削除できるものはありません。')+
+        : '「'+esc(myName())+'」（'+esc(me.team)+'）の評価はまだないため、削除できるものはありません。')+
     '</span></div>';
   h += '<div class="row reset-row"><button class="btn danger-solid small" onclick="allReset()">オールリセット（初回状態に戻す）</button>';
   h += '<span class="note">自分の評価だけでなく、譜面・大会設定・評価者設定・チュートリアルの表示済み状態まで、このブラウザに保存したこのアプリのデータを全部消して、モード選択画面から始まる初めて開いたときと同じ空状態に戻します（押すと確認ダイアログが出ます）</span></div></div>';
@@ -886,7 +915,7 @@ function saveEvaluation(entryId, prefix, fromKeyboard){
   var st=document.getElementById(prefix+"st-"+entryId);
   function fail(msg){ st.innerHTML='<span class="err">'+esc(msg)+'</span>'; }
   var entry=entryById(entryId);
-  if(!me.team || !me.name){ fail("自分のチームと評価者名を入力してください"); return; }
+  if(!me.team || !myName()){ fail("自分のチームと評価者名（大会名義または本名義）を入力してください"); return; }
   if(entry.team===me.team){ fail("自チームの譜面は評価できません"); return; }
   var scoreRaw=document.getElementById(prefix+"score-"+entryId).value;
   var score=Number(scoreRaw);
@@ -911,12 +940,20 @@ function saveEvaluation(entryId, prefix, fromKeyboard){
   if(dupLimit()>0 && sameCount>=dupLimit()){
     fail("同じ点数（"+score+"点）は"+dupLimit()+"回までしか使えません（既に"+sameCount+"回使用中）"); return;
   }
+  // 本名義で引き継いだ評価を修正する場合も同じ評価として上書きする
   var found=-1;
   state.evaluations.forEach(function(ev,i){
-    if(ev.evaluator===me.name && ev.evaluatorTeam===me.team && ev.entryId===entryId) found=i; });
-  var rec={evaluator:me.name,evaluatorTeam:me.team,entryId:entryId,
+    if(isMyEvaluation(ev) && ev.entryId===entryId) found=i; });
+  var rec={evaluator:myName(),evaluatorTeam:me.team,entryId:entryId,
            score:score,comment:comment,favorite:favorite};
   if(found>=0) state.evaluations[found]=rec; else state.evaluations.push(rec);
+  // 大会名義がある場合は、本名義のまま残っている自分の評価も大会名義に
+  // 寄せて、提出JSON等で名前が混ざらないようにする
+  if(me.name && realName() && me.name!==realName())
+    state.evaluations.forEach(function(ev){
+      if(ev.evaluator===realName() && ev.evaluatorTeam===me.team)
+        ev.evaluator=me.name;
+    });
   drafts[entryId]={score:String(score),comment:comment,favorite:favorite,
                    commentOpen:!!commentOpen[entryId]};
   ["","edit-"].forEach(function(pfx){
@@ -1017,9 +1054,9 @@ function submissionData(){
           evaluations:myEvaluations()};
 }
 function checkMeForExport(){
-  if(!me.team || !me.name){
-    setStatusText("eval", "エラー: 自分のチームと評価者名を入力してください");
-    showToast("自分のチームと評価者名を入力してください（「あなたについて」）", true);
+  if(!me.team || !myName()){
+    setStatusText("eval", "エラー: 自分のチームと評価者名（大会名義または本名義）を入力してください");
+    showToast("自分のチームと評価者名（大会名義または本名義）を入力してください（「あなたについて」）", true);
     window.scrollTo({top:0, behavior:reducedMotion()?"auto":"smooth"});
     return false;
   }
@@ -1029,7 +1066,7 @@ function exportSubmission(){
   if(!checkMeForExport()) return;
   var d=submissionData();
   downloadWithFeedback(
-    sanitizeFile(state.name)+"_"+sanitizeFile(me.team)+"_"+sanitizeFile(me.name)+".json",
+    sanitizeFile(state.name)+"_"+sanitizeFile(me.team)+"_"+sanitizeFile(myName())+".json",
     JSON.stringify(d,null,2), "application/json", "eval");
   if(!d.evaluations.length)
     showToast("注意: あなたの評価はまだ0件です（空の提出JSONを出力しました）", true);
@@ -1037,7 +1074,7 @@ function exportSubmission(){
 function copySubmission(){
   if(!checkMeForExport()) return;
   var d=submissionData();
-  showTextModal("提出用JSON（"+me.name+"／"+me.team+"・評価"+d.evaluations.length+"件）",
+  showTextModal("提出用JSON（"+myName()+"／"+me.team+"・評価"+d.evaluations.length+"件）",
     JSON.stringify(d,null,2),
     (d.evaluations.length
       ? "コピーして主催者に送るか、別端末（ホーム画面アプリ等）の評価者モード「JSONを貼り付けて読み込む」に貼ると、評価がそのまま引き継がれます。"
@@ -1288,7 +1325,7 @@ function drawScoredImage(rows,totalCount,colsChoice){
   y+=68;
   // 評価者名（チーム）・日付（1行目）と絞り込み条件・件数・列数（2行目）。
   // 1行に詰めると日付が省略されてしまうため分ける。
-  var who=(me.name||"評価者")+(me.team?"（"+me.team+"）":"");
+  var who=(myName()||"評価者")+(me.team?"（"+me.team+"）":"");
   ctx.fillStyle="#6E6E73"; ctx.font="600 "+M.meta+"px "+FONT;
   ctx.fillText(canvasTruncate(ctx,who+"　／　"+dateText,CW),M.PAD,y);
   y+=46;
