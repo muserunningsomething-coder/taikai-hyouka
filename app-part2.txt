@@ -1,60 +1,4 @@
- el.classList.add("hidden");
-    if(done && el.isConnected) done();
-  }, 400);
-}
-
-// opts: {okLabel:"リセットする", danger:true} で実行ボタンの文言と色を変えられる
-function showConfirm(msg, onOk, opts){
-  opts=opts||{};
-  var root=document.getElementById("modalRoot");
-  root.innerHTML='<div class="modal-back"><div class="modal" role="alertdialog" aria-modal="true"><p></p>'+
-    '<div class="acts"><button class="btn sub" id="modalCancel">キャンセル</button>'+
-    '<button class="btn'+(opts.danger?" danger-solid":"")+'" id="modalOk"></button></div></div></div>';
-  document.getElementById("modalOk").textContent=opts.okLabel||"実行する";
-  var p=root.querySelector("p");
-  p.textContent=msg;
-  if(opts.danger){ p.style.textAlign="left"; p.style.fontSize="14px"; }
-  var back=root.querySelector(".modal-back"), closing=false;
-  function onKey(ev){ if(ev.key==="Escape") close(); }
-  document.addEventListener("keydown", onKey);
-  function close(cb){
-    if(closing) return;
-    closing=true;
-    document.removeEventListener("keydown", onKey);
-    if(reducedMotion()){ root.innerHTML=""; if(cb) cb(); return; }
-    back.classList.add("closing");
-    setTimeout(function(){ root.innerHTML=""; if(cb) cb(); }, 180);
-  }
-  document.getElementById("modalCancel").onclick=function(){ close(); };
-  back.onclick=function(ev){ if(ev.target===this) close(); };
-  document.getElementById("modalOk").onclick=function(){ close(onOk); };
-}
-
-// ---- 使い方（チュートリアル） ----
-// 初めて開いたときに1回だけ自動表示し、閉じたら表示済みフラグを保存する。
-// ヘッダーの「使い方」ボタンからはいつでも再表示できる。
-var TUTORIAL_STEPS = [
-  {kicker:"はじめに", title:"まず、譜面を読み込みます",
-   body:'<p>このページを初めて開くと、まず「評価者モード」か「主催者モード」かを選ぶ画面が出ます。評価者を選ぶと、配布された評価用CSVを読み込むステップへ進みます（配布用JSONも選べ、「あとで読み込む」で飛ばすこともできます）。選んだモードは保存されて次回もそのモードで開き、後から画面上部の切り替えでいつでも変更できます。</p>'+
-     '<ol class="tut-steps">'+
-     '<li><b>主催者の方</b><span>「主催者モード」でスプレッドシートURLやCSVを取り込み、評価者へ配る配布用JSONを作ります。集まった評価の集計もここで行います。</span></li>'+
-     '<li><b>評価者の方</b><span>「評価者モード」で主催者から受け取った配布用JSONやTJAnalyzer評価用CSVを読み込み、点数・お気に入り・感想を入力して提出JSONを返します。</span></li>'+
-     '</ol>'+
-     '<div class="tut-callout"><b>データの保存について</b><ul>'+
-     '<li>入力内容はこのブラウザ内に自動保存されます。サーバーには送られません。</li>'+
-     '<li>別の端末へ移すときは、JSONのコピー／貼り付けやファイル出力を使ってください。</li>'+
-     '<li>ブラウザのサイトデータを消すと消えるため、節目ごとにバックアップがおすすめです。</li></ul></div>'},
-  {kicker:"主催者モード", title:"譜面を取り込んで配布する",
-   body:'<ol class="tut-steps">'+
-     '<li><b>譜面を取り込む</b><span>スプレッドシートのURLを貼って「取り込む」を押します。うまくいかない場合はCSV／TSVファイル、または表の貼り付けでも取り込めます。シートは「リンクを知っている全員が閲覧可」の共有設定が必要です。</span></li>'+
-     '<li><b>大会名と点数被り許容数を設定</b><span>「大会設定」で大会名を入力します。同じ点数を何回まで使えるか（初期値は5回、0で制限なし）もここで決めます。</span></li>'+
-     '<li><b>感想希望をONにする</b><span>譜面一覧で、感想がほしい譜面の「感想希望」トグルをONにします（取り込み直後は全譜面OFFです）。</span></li>'+
-     '<li><b>配布用JSONを渡す</b><span>「配布と回収」から配布用ファイルを出力するか、「配布用JSONをコピー」して評価者に渡してください。評価者はこのページを開き、そのJSONを読み込むと評価を始められます。</span></li>'+
-     '</ol>'},
-  {kicker:"評価者モード", title:"譜面を読み込んで評価する",
-   body:'<ol class="tut-steps">'+
-     '<li><b>配布用JSON／評価用CSVを読み込む</b><span>主催者から受け取った配布用JSONをファイルで開くか、「JSONを貼り付けて読み込む」に貼ってください。配布されたTJAnalyzer評価用CSVと配布用JSONは、評価者画面先頭の「TJAnalyzer評価用CSVとJSONを読み込む」枠で読み込めます。提出JSONや点数入りの評価用CSVを読み込むと、入力済みの評価も引き継がれます。TJAnalyzerの提出／途中保存CSVでは、evaluator_name（本名義）は「あなたについて」の本名義欄に入り、大会名義（評価者名）は上書きされません（空欄のままなので、後から入力しても評価は消えません）。</span></li>'+
-     '<li><b>自分のチームと評価者名を設定</b><span>「あなたについて」で、自分のチーム（例：チームA）と大会名義（例：タロウ）を設定してください。本名義（例：山田太郎）はTJAnalyzer形式に変換するときの evaluator_name に使われます。自分のチームの譜面は評価対象から自動で外れます。</span></li>'+
+外れます。</span></li>'+
      '<li><b>点数・お気に入り・感想を入力</b><span>「評価する譜面」は基本、検索枠だけが表示されます。曲名・チーム名などで検索すると該当譜面（同じチームの他の曲も一緒）が出るので、点数を入れ、気に入ったら♥、必要なら感想を開いて書いて「保存」を押してください。「すべて表示」を押すと全譜面を開けます。</span></li>'+
      '<li><b>見直す</b><span>「評価済み一覧」は点数ごとに閉じて表示され、見出しをタップすると開きます。行をタップすればその場で修正でき、お気に入りや点数で絞り込んで画像保存もできます。</span></li>'+
      '</ol>'},
@@ -67,7 +11,15 @@ var TUTORIAL_STEPS = [
      '<div class="tut-callout"><b>制限と必須条件</b><ul>'+
      '<li>同じ点数が使える回数には上限があります（大会設定の「点数被り許容数」、初期値は5回。0の大会では制限なし）。入力欄の下に「○点は現在n回使用中」と表示され、上限に達すると保存できません。</li>'+
      '<li>50点未満を付ける場合は、感想200文字以上が必須です。</li>'+
-     '<li>感想希望がONの譜面は、「自分の感想希望」もONにしていると感想が必須になります。</li></ul></div>'},
+     '<li>感想希望がONの譜面は、「自分の感想希望」もONにしていると感想が必須になります。</li></ul></div>'+
+     '<p style="margin-top:14px">次のページで、実際に点数を入れたときの反応をその場で試せます。</p>'},
+  {kicker:"実演・評価の練習", title:"触って試す：入力したときの反応", demo:true,
+   body:'<p>説明だけでなく、その場で触って試せます。下の練習用譜面に点数を入れたり、♥や感想を押したり、保存したりすると、本番と同じ反応が返ってきます。</p>'+
+     '<div class="tut-callout"><b>練習用です</b><ul>'+
+     '<li>ここで入力・保存しても、本物の評価データには保存されません（提出にも含まれません）。</li>'+
+     '<li>あなたはチームAの評価者という設定です。自分のチームの譜面は評価対象に出ません。</li>'+
+     '<li>点数被りの上限は5回で、最初から70点が4回、80点が5回使われている状態から始まります。</li></ul></div>'+
+     '<div id="tutDemo"></div>'},
   {kicker:"提出と集計", title:"提出JSONを返して集計する",
    body:'<ol class="tut-steps">'+
      '<li><b>評価者が提出する</b><span>評価が終わったら「提出用ファイルを出力」するか「提出JSONをコピー」して、主催者に送ってください。フォームへ手入力する場合は、見出しをタップして開く「フォーム入力用一覧」のTSVコピーが便利です。</span></li>'+
@@ -78,6 +30,353 @@ var TUTORIAL_STEPS = [
      '</ol>'+
      '<p style="margin-top:14px">この説明は、画面上部の「使い方」ボタンからいつでも見直せます。</p>'}
 ];
+// ---- チュートリアル内「評価の練習」（実演） ----
+// 本番の評価カードと同じUI・同じ文言で反応を試せる。状態は tutDemo の中だけに
+// 持ち、state / localStorage には一切触れないので本物の評価に影響しない。
+// 最初から70点×4回・80点×5回が使用中の設定にして、被り表示・あと1回で上限・
+// 上限到達（保存不可）をすぐ試せるようにする。
+var TUT_DEMO_LIMIT = 5;
+var TUT_DEMO_CARDS = [
+  {song:"サンプル曲", team:"チームB", name:"タロウ"},
+  {song:"サンプル曲2", team:"チームC", name:"ハナコ"}
+];
+var TUT_DEMO_BASE = [
+  {song:"練習済みの曲A", score:80, favorite:true},
+  {song:"練習済みの曲B", score:80, favorite:false},
+  {song:"練習済みの曲C", score:80, favorite:false},
+  {song:"練習済みの曲D", score:80, favorite:false},
+  {song:"練習済みの曲E", score:80, favorite:false},
+  {song:"練習済みの曲F", score:70, favorite:false},
+  {song:"練習済みの曲G", score:70, favorite:true},
+  {song:"練習済みの曲H", score:70, favorite:false},
+  {song:"練習済みの曲I", score:70, favorite:false}
+];
+var tutDemo = null;   // 練習の状態（使い方を開くたびに初期化）
+var tutGoDemo = null; // 表示中のチュートリアルを練習ページへ飛ばす関数
+function jumpTutDemo(){ if(tutGoDemo) tutGoDemo(); }
+function tutDemoFresh(){
+  return {
+    cards: TUT_DEMO_CARDS.map(function(){
+      return {score:"", fav:false, comment:"", open:false,
+              saved:null, status:"", statusErr:false};
+    }),
+    tried: {score:false, fav:false, comment:false, warn:false, save:false},
+    openGroups: {}, justSaved: -1, msg: ""
+  };
+}
+function tutDemoUsedSongs(score, excludeCard){
+  var songs = [];
+  TUT_DEMO_BASE.forEach(function(r){ if(r.score===score) songs.push(r.song); });
+  tutDemo.cards.forEach(function(c, i){
+    if(i!==excludeCard && c.saved && c.saved.score===score)
+      songs.push(TUT_DEMO_CARDS[i].song);
+  });
+  return songs;
+}
+function tutDemoCardHTML(i){
+  var meta = TUT_DEMO_CARDS[i], c = tutDemo.cards[i];
+  var badge = commentBadgeInfo(c.comment, false, c.score);
+  var h = '<div class="entry" id="tut-demo-card-'+i+'">';
+  h += '<div class="song">'+esc(meta.song)+
+    '<span class="badge demo-saved-badge'+(c.saved?"":" hidden")+
+    '" id="tut-demo-saved-'+i+'">'+
+    (c.saved ? "評価済み "+c.saved.score+"点" : "")+'</span></div>';
+  h += '<div class="meta">'+esc(meta.team)+' / '+esc(meta.name)+'</div>';
+  h += '<div class="eval-row">';
+  h += '<label class="ctl-label" for="tut-demo-score-'+i+'">点数</label>';
+  h += '<input type="number" min="0" max="100" step="1" inputmode="numeric" '+
+    'enterkeyhint="done" autocomplete="off" class="score-input" '+
+    'id="tut-demo-score-'+i+'" placeholder="点数" aria-label="点数（0〜100）" value="'+
+    esc(c.score)+'" onfocus="this.select()" '+
+    'onkeydown="tutDemoScoreEnter(event,'+i+')" '+
+    'oninput="tutDemoInput('+i+')">';
+  h += '<button type="button" class="fav-btn'+(c.fav?" on":"")+
+    '" id="tut-demo-fav-'+i+'" aria-pressed="'+(c.fav?"true":"false")+
+    '" aria-label="お気に入り" title="お気に入り" onclick="tutDemoFav(this,'+i+')">'+
+    '<span class="heart" aria-hidden="true">'+(c.fav?"♥":"♡")+'</span>'+
+    '<span class="fav-text">お気に入り</span></button>';
+  h += '<button type="button" class="comment-toggle" id="tut-demo-comment-toggle-'+i+
+    '" aria-expanded="'+(c.open?"true":"false")+
+    '" aria-controls="tut-demo-comment-wrap-'+i+
+    '" onclick="tutDemoToggleComment('+i+')">感想'+
+    '<span class="comment-badge '+badge.cls+'" id="tut-demo-comment-badge-'+i+'">'+
+    esc(badge.text)+'</span><span class="chevron" aria-hidden="true">▾</span></button>';
+  h += '<button type="button" class="btn small" id="tut-demo-save-'+i+
+    '" onclick="tutDemoSave('+i+')">保存</button>';
+  h += '</div>';
+  h += '<div class="status dup-status" id="tut-demo-dup-'+i+'" aria-live="polite"></div>';
+  h += '<div class="comment-wrap'+(c.open?"":" hidden")+
+    '" id="tut-demo-comment-wrap-'+i+'">';
+  h += '<textarea id="tut-demo-comment-'+i+
+    '" placeholder="感想。50点未満の場合は200文字以上必須" '+
+    'oninput="tutDemoCommentInput('+i+')">'+esc(c.comment)+'</textarea>';
+  h += '<div class="comment-meta" id="tut-demo-comment-count-'+i+'">'+
+    esc(commentCountText(c.comment, false, c.score))+'</div>';
+  h += '</div>';
+  h += '<div class="status eval-status" id="tut-demo-st-'+i+'" aria-live="polite"></div>';
+  h += '</div>';
+  return h;
+}
+function tutDemoCheckHTML(){
+  var items = [
+    ["score","点数を入れた"], ["fav","♥を押した"], ["comment","感想を開いた"],
+    ["warn","上限・必須の警告を見た"], ["save","保存した"]
+  ];
+  var done = 0;
+  var h = '<ul class="tut-check" aria-label="試したこと">';
+  items.forEach(function(it){
+    var on = !!tutDemo.tried[it[0]];
+    if(on) done++;
+    h += '<li'+(on?' class="done"':'')+'><span class="mark" aria-hidden="true">'+
+      (on?"✓":"○")+'</span>'+esc(it[1])+'</li>';
+  });
+  h += '</ul>';
+  if(done===items.length)
+    h += '<div class="tut-check-done">全部試せました。本番も同じ操作です。</div>';
+  return h;
+}
+function tutDemoScoredHTML(){
+  var groups = {};
+  function add(score, row){
+    if(!groups[score]) groups[score] = [];
+    groups[score].push(row);
+  }
+  TUT_DEMO_BASE.forEach(function(r){
+    add(r.score, {song:r.song, fav:r.favorite, demo:false});
+  });
+  tutDemo.cards.forEach(function(c, i){
+    if(c.saved) add(c.saved.score,
+      {song:TUT_DEMO_CARDS[i].song, fav:c.saved.fav, demo:true, card:i});
+  });
+  var scores = Object.keys(groups).map(Number).sort(function(a,b){ return b-a; });
+  var total = TUT_DEMO_BASE.length +
+    tutDemo.cards.filter(function(c){ return !!c.saved; }).length;
+  var h = '<h4>練習の評価済み一覧（全'+total+'件）</h4>';
+  h += '<div class="note">保存するとここに増えます。見出しをタップすると曲一覧が開きます。</div>';
+  scores.forEach(function(score){
+    var rows = groups[score], n = rows.length, open = !!tutDemo.openGroups[score];
+    var limitText = n>=TUT_DEMO_LIMIT
+      ? "被り "+n+" / "+TUT_DEMO_LIMIT+"・上限到達"
+      : n===TUT_DEMO_LIMIT-1
+        ? "被り "+n+" / "+TUT_DEMO_LIMIT+"・あと1回で上限"
+        : "被り "+n+" / "+TUT_DEMO_LIMIT+"・あと"+(TUT_DEMO_LIMIT-n)+"回使えます";
+    var cls = n>=TUT_DEMO_LIMIT ? " sg-full"
+            : n===TUT_DEMO_LIMIT-1 ? " sg-warn" : "";
+    h += '<div class="scoregroup'+(open?" open":"")+'">';
+    h += '<button type="button" class="scoregroup-head'+cls+
+      '" aria-expanded="'+(open?"true":"false")+
+      '" onclick="tutDemoToggleGroup('+score+')">'+
+      '<span class="sg-score">'+score+'点</span>'+
+      '<span class="sg-count">×'+n+'曲</span>'+
+      '<span class="sg-limit">'+esc(limitText)+'</span>'+
+      '<span class="sg-chevron" aria-hidden="true">›</span></button>';
+    if(open){
+      h += '<div class="scoregroup-body">';
+      rows.forEach(function(r){
+        h += '<div class="scorerow'+
+          (r.demo && r.card===tutDemo.justSaved ? " demo-just-saved" : "")+
+          '"'+(r.demo ? ' id="tut-demo-row-'+r.card+'"' : "")+'>'+
+          '<span class="song">'+esc(r.song)+'</span>'+
+          (r.demo ? '<span class="badge demo-new-badge">練習で保存</span>' : "")+
+          '<span class="fav-mark" aria-hidden="true">'+(r.fav?"♥":"")+'</span>'+
+          '<span class="pts">'+score+'点</span></div>';
+      });
+      h += '</div>';
+    }
+    h += '</div>';
+  });
+  return h;
+}
+function renderTutDemo(){
+  var root = document.getElementById("tutDemo");
+  if(!root) return;
+  if(!tutDemo) tutDemo = tutDemoFresh();
+  var h = '';
+  h += '<div class="tut-try"><span class="try-label">まずはタップで「サンプル曲」に点数を入れてみてください（自分で入力してもOK）</span>'+
+    '<button type="button" class="chip" onclick="tutDemoTry(70)">70点（あと1回で上限）</button>'+
+    '<button type="button" class="chip" onclick="tutDemoTry(80)">80点（上限到達）</button>'+
+    '<button type="button" class="chip" onclick="tutDemoTry(45)">45点（感想200字必須）</button></div>';
+  h += '<div id="tutDemoCheck">'+tutDemoCheckHTML()+'</div>';
+  h += '<div class="status" id="tutDemoMsg" aria-live="polite">'+esc(tutDemo.msg)+'</div>';
+  h += '<div class="tut-demo">';
+  h += tutDemoCardHTML(0) + tutDemoCardHTML(1);
+  h += '<div class="tut-demo-scored" id="tutDemoScored">'+tutDemoScoredHTML()+'</div>';
+  h += '<div class="tut-demo-foot"><span class="note">練習の入力は保存されません。何度でも試せます。</span>'+
+    '<button type="button" class="btn sub small" onclick="tutDemoReset()">練習をリセット</button></div>';
+  h += '</div>';
+  root.innerHTML = h;
+  tutDemo.cards.forEach(function(c, i){ updateTutDemoCard(i); });
+}
+function updateTutDemoCheck(){
+  var el = document.getElementById("tutDemoCheck");
+  if(el) el.innerHTML = tutDemoCheckHTML();
+}
+function updateTutDemoCard(i){
+  var c = tutDemo.cards[i];
+  // 感想バッジ・文字数（本番と同じ判定）
+  var badgeEl = document.getElementById("tut-demo-comment-badge-"+i);
+  if(badgeEl){
+    var b = commentBadgeInfo(c.comment, false, c.score);
+    badgeEl.className = "comment-badge "+b.cls;
+    badgeEl.textContent = b.text;
+  }
+  var countEl = document.getElementById("tut-demo-comment-count-"+i);
+  if(countEl) countEl.textContent = commentCountText(c.comment, false, c.score);
+  var savedEl = document.getElementById("tut-demo-saved-"+i);
+  if(savedEl){
+    savedEl.classList.toggle("hidden", !c.saved);
+    savedEl.textContent = c.saved ? "評価済み "+c.saved.score+"点" : "";
+  }
+  var st = document.getElementById("tut-demo-st-"+i);
+  if(st){
+    st.innerHTML = c.status
+      ? '<span'+(c.statusErr?' class="err"':'')+'>'+esc(c.status)+'</span>' : "";
+  }
+  // 点数被りの表示（本番の updateDup と同じ文言・色分け）
+  var el = document.getElementById("tut-demo-dup-"+i);
+  if(!el) return;
+  if(c.score===""){ el.innerHTML = ""; return; }
+  var score = Number(c.score);
+  if(!isFinite(score) || Math.floor(score)!==score || score<0 || score>100){
+    el.innerHTML = '<span class="err">0〜100の整数で入力してください</span>';
+    return;
+  }
+  var songs = tutDemoUsedSongs(score, i), n = songs.length;
+  var label = score+"点は現在 "+n+" / "+TUT_DEMO_LIMIT+" 回使用中";
+  var h;
+  if(n>=TUT_DEMO_LIMIT){
+    h = '<span class="err">'+label+'（上限到達・この点数は保存できません）</span>'+
+      '<div class="note">使用中: '+esc(songs.join("、"))+'</div>';
+  }else if(n===TUT_DEMO_LIMIT-1){
+    h = '<span style="color:#FF9500;font-weight:600">'+label+'（あと1回で上限）</span>'+
+      (n?'<div class="note">使用中: '+esc(songs.join("、"))+'</div>':"");
+  }else{
+    h = '<span class="note">'+label+'（あと'+(TUT_DEMO_LIMIT-n)+'回使えます）</span>'+
+      (n?'<div class="note">使用中: '+esc(songs.join("、"))+'</div>':"");
+  }
+  if(score<50){
+    var len = c.comment.length;
+    h += len>=200
+      ? '<div class="demo-low ok">50点未満のため感想200文字以上が必須です（現在'+len+'文字・達成）</div>'
+      : '<div class="demo-low">50点未満のため、感想200文字以上が必須です（現在'+len+
+        '文字／あと'+(200-len)+'文字）。「感想」ボタンから書けます</div>';
+  }
+  el.innerHTML = h;
+}
+function tutDemoNoteTried(i){
+  var c = tutDemo.cards[i], score = Number(c.score);
+  if(c.score!=="" && isFinite(score)) tutDemo.tried.score = true;
+  if(c.score!=="" && isFinite(score) && Math.floor(score)===score &&
+     score>=0 && score<=100 &&
+     (score<50 || tutDemoUsedSongs(score, i).length>=TUT_DEMO_LIMIT))
+    tutDemo.tried.warn = true;
+  updateTutDemoCheck();
+}
+function tutDemoInput(i){
+  var input = document.getElementById("tut-demo-score-"+i);
+  if(!input) return;
+  tutDemo.cards[i].score = input.value;
+  tutDemo.msg = "";
+  var msg = document.getElementById("tutDemoMsg");
+  if(msg) msg.textContent = "";
+  updateTutDemoCard(i);
+  tutDemoNoteTried(i);
+}
+function tutDemoTry(score){
+  var input = document.getElementById("tut-demo-score-0");
+  if(!input) return;
+  input.value = score;
+  tutDemoInput(0);
+  var card = document.getElementById("tut-demo-card-0");
+  if(card) card.scrollIntoView({block:"nearest",
+    behavior: reducedMotion() ? "auto" : "smooth"});
+}
+function tutDemoFav(btn, i){
+  toggleFav(btn);
+  var on = favValue(btn);
+  tutDemo.cards[i].fav = on;
+  tutDemo.cards[i].status = on
+    ? "♥お気に入りにしました（「保存」を押すと反映されます）"
+    : "お気に入りを外しました（「保存」を押すと反映されます）";
+  tutDemo.cards[i].statusErr = false;
+  tutDemo.tried.fav = true;
+  updateTutDemoCard(i);
+  updateTutDemoCheck();
+}
+function tutDemoToggleComment(i){
+  var c = tutDemo.cards[i];
+  c.open = !c.open;
+  var wrap = document.getElementById("tut-demo-comment-wrap-"+i);
+  var btn = document.getElementById("tut-demo-comment-toggle-"+i);
+  if(wrap) wrap.classList.toggle("hidden", !c.open);
+  if(btn) btn.setAttribute("aria-expanded", c.open?"true":"false");
+  if(c.open){
+    tutDemo.tried.comment = true;
+    updateTutDemoCheck();
+    var ta = document.getElementById("tut-demo-comment-"+i);
+    if(ta) ta.focus();
+  }
+}
+function tutDemoCommentInput(i){
+  var ta = document.getElementById("tut-demo-comment-"+i);
+  if(!ta) return;
+  tutDemo.cards[i].comment = ta.value;
+  updateTutDemoCard(i);
+}
+function tutDemoScoreEnter(ev, i){
+  if(ev.key==="Enter"){ ev.preventDefault(); tutDemoSave(i); }
+}
+function tutDemoSave(i){
+  var c = tutDemo.cards[i], meta = TUT_DEMO_CARDS[i];
+  function fail(msg){
+    c.status = msg; c.statusErr = true;
+    updateTutDemoCard(i);
+  }
+  var score = Number(c.score);
+  if(c.score==="" || !isFinite(score) || Math.floor(score)!==score ||
+     score<0 || score>100){
+    fail("点数は0〜100の整数で入力してください"); return;
+  }
+  if(score<50 && c.comment.length<200){
+    tutDemo.tried.warn = true; updateTutDemoCheck();
+    if(!c.open) tutDemoToggleComment(i);
+    var ta = document.getElementById("tut-demo-comment-"+i);
+    if(ta) ta.focus();
+    fail("50点未満は感想200文字以上が必須です（現在"+c.comment.length+"文字）");
+    return;
+  }
+  var sameCount = tutDemoUsedSongs(score, i).length;
+  if(sameCount>=TUT_DEMO_LIMIT){
+    tutDemo.tried.warn = true; updateTutDemoCheck();
+    fail("同じ点数（"+score+"点）は"+TUT_DEMO_LIMIT+
+      "回までしか使えません（既に"+sameCount+"回使用中）");
+    return;
+  }
+  c.saved = {score:score, fav:c.fav, comment:c.comment};
+  c.status = "「"+meta.song+"」に"+score+
+    "点を保存しました（練習のため、本物のデータには保存されません）";
+  c.statusErr = false;
+  tutDemo.tried.save = true;
+  tutDemo.justSaved = i;
+  tutDemo.openGroups[score] = true;
+  updateTutDemoCard(i);
+  updateTutDemoCheck();
+  var scored = document.getElementById("tutDemoScored");
+  if(scored) scored.innerHTML = tutDemoScoredHTML();
+  var row = document.getElementById("tut-demo-row-"+i);
+  if(row) row.scrollIntoView({block:"nearest",
+    behavior: reducedMotion() ? "auto" : "smooth"});
+}
+function tutDemoToggleGroup(score){
+  tutDemo.openGroups[score] = !tutDemo.openGroups[score];
+  var scored = document.getElementById("tutDemoScored");
+  if(scored) scored.innerHTML = tutDemoScoredHTML();
+}
+function tutDemoReset(){
+  tutDemo = tutDemoFresh();
+  tutDemo.msg = "練習をリセットしました（70点×4回・80点×5回使用中の状態に戻りました）";
+  renderTutDemo();
+}
 function maybeShowTutorial(){
   var seen=null;
   try{ seen=localStorage.getItem(LS_TUTORIAL); }catch(e){}
@@ -86,6 +385,11 @@ function maybeShowTutorial(){
 function showTutorial(){
   var root=document.getElementById("modalRoot");
   var step=0, closing=false;
+  tutDemo=null; // 練習は開くたびに初期状態から（ページ移動では保持される）
+  tutGoDemo=function(){
+    for(var i=0;i<TUTORIAL_STEPS.length;i++)
+      if(TUTORIAL_STEPS[i].demo){ step=i; renderStep(); return; }
+  };
   var lastFocused=document.activeElement;
   root.innerHTML='<div class="modal-back tutorial-back"><div class="modal tutorial" role="dialog" aria-modal="true" aria-labelledby="tutTitle">'+
     '<div class="tut-head"><div class="titles"><div class="tut-kicker" id="tutKicker"></div>'+
@@ -115,6 +419,7 @@ function showTutorial(){
     document.getElementById("tutTitle").textContent=s.title;
     var body=document.getElementById("tutBody");
     body.innerHTML=s.body;
+    if(s.demo) renderTutDemo();
     body.scrollTop=0;
     document.getElementById("tutBar").style.width=
       ((step+1)/TUTORIAL_STEPS.length*100)+"%";
@@ -129,6 +434,14 @@ function showTutorial(){
       step===TUTORIAL_STEPS.length-1 ? "はじめる" : "次へ";
   }
   function onKey(ev){
+    // 練習ページの入力欄では矢印キーでページをめくらない（カーソル移動を優先）。
+    // Escape は閉じずに入力欄からフォーカスを外すだけにする
+    var t=ev.target;
+    if(t && (t.tagName==="INPUT" || t.tagName==="TEXTAREA" ||
+             t.tagName==="SELECT" || t.isContentEditable)){
+      if(ev.key==="Escape"){ ev.preventDefault(); t.blur(); }
+      return;
+    }
     if(ev.key==="Escape") close();
     else if(ev.key==="ArrowRight" && step<TUTORIAL_STEPS.length-1){ step++; renderStep(); }
     else if(ev.key==="ArrowLeft" && step>0){ step--; renderStep(); }
@@ -137,6 +450,7 @@ function showTutorial(){
   function close(){
     if(closing) return;
     closing=true;
+    tutGoDemo=null;
     try{ localStorage.setItem(LS_TUTORIAL,"1"); }catch(e){}
     document.removeEventListener("keydown", onKey);
     document.body.classList.remove("tutorial-open");
@@ -1316,148 +1630,4 @@ function setTjName(v, fromMe){
 function setTjStatus(msg){
   tjStatus=msg;
   ["org","eval"].forEach(function(w){
-    var el=document.getElementById("tjStatus-"+w);
-    if(el){ el.textContent=msg; el.className="status"+(msg.indexOf("エラー")===0?" err":""); }
-  });
-}
-function showTjResult(){
-  ["org","eval"].forEach(function(w){
-    var el=document.getElementById("tjResult-"+w);
-    if(el) el.innerHTML=tjResultHTML();
-  });
-}
-// 変換できたら結果を保持し、そのままCSVダウンロードを試みる。
-// ダウンロードできない環境向けに、結果欄の「CSVをコピー（表示）」も残す
-// （どちらも同じ変換結果を使うので、IDや時刻は一致する）。
-function finishTjConvert(result){
-  tjResult=result;
-  showTjResult();
-  var ok=download(result.filename, "\ufeff"+result.csv, "text/csv");
-  var msg="TJAnalyzer形式に変換しました: "+result.rows+"行（評価者"+result.evaluatorCount+
-    "人 × "+result.entryCount+"譜面）"+
-    (ok?"。「"+result.filename+"」をダウンロードしました。保存できない場合は下の「CSVをコピー（表示）」を使ってください"
-       :"。ダウンロードできなかったため、下の「CSVをコピー（表示）」からコピーしてください");
-  setTjStatus(msg); showToast(msg, !ok);
-}
-function tjConvertError(e){
-  var msg="エラー: TJAnalyzer形式に変換できませんでした（"+e.message+"）";
-  setTjStatus(msg); showToast(msg, true);
-}
-function convertCurrentTJ(){
-  if(isEmpty()){
-    var msg="エラー: 譜面が読み込まれていません。先にJSONやスプレッドシートを取り込むか、下のファイル選択・貼り付けで変換してください";
-    setTjStatus(msg); showToast(msg, true); return;
-  }
-  // 評価が1件もない場合は、自分の設定名・チームで全譜面分の行を作る
-  try{ finishTjConvert(tjConvertData(state, {name:myName(), team:me.team})); }
-  catch(e){ tjConvertError(e); }
-}
-function convertTJFile(input){
-  var f=input.files[0];
-  if(!f){ showToast("ファイルが選択されていません", true); return; }
-  showToast("JSONを読み込んで変換しています…");
-  readFileText(f, function(t){
-    try{ finishTjConvert(tjConvertData(JSON.parse(t))); }
-    catch(e){ tjConvertError(e); }
-  }, function(){
-    tjConvertError(new Error("ファイルを読めませんでした。「JSONを貼り付けて変換」を使ってください"));
-  });
-}
-function convertTJPaste(which){
-  var t=(document.getElementById("tjPaste-"+which)||{}).value||"";
-  tjPasteVal=t;
-  if(!t.trim()){
-    var msg="エラー: 貼り付け欄が空です。JSONを貼り付けてから押してください";
-    setTjStatus(msg); showToast(msg, true); return;
-  }
-  try{ finishTjConvert(tjConvertData(JSON.parse(t))); }
-  catch(e){ tjConvertError(e); }
-}
-function downloadTJ(){
-  if(!tjResult){ showToast("先に変換してください", true); return; }
-  var ok=download(tjResult.filename, "\ufeff"+tjResult.csv, "text/csv");
-  var msg=ok?"「"+tjResult.filename+"」をダウンロードしました。保存できない場合は「CSVをコピー（表示）」を使ってください"
-            :"エラー: ダウンロードできませんでした。「CSVをコピー（表示）」からコピーしてください";
-  setTjStatus(msg); showToast(msg, !ok);
-}
-function copyTJ(){
-  if(!tjResult){ showToast("先に変換してください", true); return; }
-  showTextModal("TJAnalyzer形式CSV", tjResult.csv,
-    tjResult.rows+"行（評価者"+tjResult.evaluatorCount+"人 × "+tjResult.entryCount+"譜面）のCSVです。コピーしてファイルに貼り付けて使えます。UTF-8 BOM付きで保存したい場合は「CSVをダウンロード」を使ってください。",
-    true);
-}
-// ---- TJAnalyzer評価用CSVの読み込み ----
-// 配布用CSV（format_version 0.3、evaluator_name以降の列がない21列）と
-// 提出／途中保存CSV（31列、score等あり）の両方を、このアプリのデータ
-// （大会名・譜面・点数かぶり上限・評価）に変換して反映する。
-// 列対応: チーム名は team_name 列、曲名は song_title 列の値をそのまま使う。
-// evaluator_name は本名義。配布用CSVにはこの列自体がないので、その場合は
-// tjEvaluator=null になり従来通りの読み込みになる。提出／途中保存CSVで
-// evaluator_name が1人分だけのときは tjEvaluator={name,team} を返し、
-// 呼び出し側が本名義欄へ入れる（大会名義には入れない）。
-// サブタイトルはなし（曲名に作曲者や副題を付け足さず、song_title の値だけを
-// 曲名として表示・保存する。artist は空欄にする）。
-// TJAnalyzer形式でないテキストには null を返し、呼び出し側が従来の
-// JSON／スプレッドシート取り込みに回せるようにする。形式らしいのに
-// 必要な列がない・点数が数値でない場合はエラーにする。
-function parseTJAnalyzerCSV(text){
-  text=String(text||"").replace(/^\ufeff/,"");
-  if(!text.trim()) return null;
-  var firstLine=text.split(/\r?\n/)[0]||"";
-  var delim=(firstLine.indexOf("\t")>=0 && firstLine.indexOf(",")<0)?"\t":",";
-  var rows=parseCSVRows(text, delim);
-  var headerIdx=-1, col={};
-  for(var i=0;i<Math.min(rows.length,10);i++){
-    var m={};
-    rows[i].forEach(function(cell,j){
-      var h=String(cell).trim();
-      if(h && m[h]==null) m[h]=j;
-    });
-    if(m.format_version!=null && m.song_id!=null && m.song_title!=null){
-      headerIdx=i; col=m; break;
-    }
-  }
-  if(headerIdx<0) return null;
-  var required=["tournament_name","team_name","team_order","team_member_order",
-                "contest_name","comment_requested","max_tie_count"];
-  var missing=required.filter(function(k){ return col[k]==null; });
-  if(missing.length)
-    throw new Error("TJAnalyzer評価用CSVに必要な列（"+missing.join("、")+"）がありません");
-  function get(row,key){
-    var j=col[key];
-    return (j==null||j>=row.length)?"":String(row[j]);
-  }
-  function getT(row,key){ return get(row,key).trim(); }
-  var name="", maxTieRaw="", bySong={}, order=[], rawEvals=[], selfTeam={};
-  var evaluatorNames=[], seenEvaluatorName={};
-  rows.slice(headerIdx+1).forEach(function(row,idx){
-    if(!row.some(function(c){ return String(c).trim()!==""; })) return;
-    if(!name) name=getT(row,"tournament_name");
-    if(!maxTieRaw) maxTieRaw=getT(row,"max_tie_count");
-    var evaluator=getT(row,"evaluator_name");
-    if(evaluator && !seenEvaluatorName[evaluator]){
-      seenEvaluatorName[evaluator]=1; evaluatorNames.push(evaluator);
-    }
-    // 評価者のチームは is_self=TRUE の行のチームから推定する（なければ空）
-    if(truthy(getT(row,"is_self")) && evaluator && !selfTeam[evaluator])
-      selfTeam[evaluator]=getT(row,"team_name");
-    var songId=getT(row,"song_id")||("__row"+idx);
-    var song=getT(row,"song_title");
-    if(!bySong[songId]){
-      if(!song) return;
-      var rec={songId:songId, idx:idx,
-        teamOrder:parseFloat(getT(row,"team_order")),
-        memberOrder:parseFloat(getT(row,"team_member_order")),
-        team:getT(row,"team_name")||"（チーム未設定）",
-        teamNo:getT(row,"team_order"),
-        song:song, compName:getT(row,"contest_name"),
-        requestComment:truthy(getT(row,"comment_requested"))};
-      bySong[songId]=rec; order.push(rec);
-    }
-    var scoreRaw=getT(row,"score");
-    if(scoreRaw!==""){
-      var score=Number(scoreRaw);
-      if(!isFinite(score))
-        throw new Error("点数「"+scoreRaw+"」が数値ではありません（"+(song||songId)+"）");
-      rawEvals.push({evaluator:evaluator, songId:songId, score:score,
-        favorite:tru
+ 
