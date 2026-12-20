@@ -221,23 +221,39 @@ button.scoregroup-head:focus-visible{
 .scoregroup .editpanel{margin:6px 0 10px}
 .scored-note{margin-top:8px;font-size:12px;line-height:1.45}
 
-/* 評価済み一覧の絞り込みチップ＋画像保存 */
+/* 評価済み一覧の絞り込みチップ＋画像保存。
+   「○点以上」と列数はネイティブselectだとiPhoneでメニューが画面に
+   重なって崩れるため、タップでその場に展開するチップパネルで選ぶ。
+   パネルは通常の流れの中に開くので、他の要素と重ならない。 */
 .scored-tools{padding:10px 0 8px;border-bottom:.5px solid var(--sep)}
 .filter-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .chip{font:inherit;font-size:14px;font-weight:600;border:0;cursor:pointer;
   border-radius:999px;padding:8px 14px;min-height:40px;background:var(--field);
-  color:var(--text);white-space:nowrap;
+  color:var(--text);white-space:nowrap;flex:0 1 auto;min-width:0;max-width:100%;
   transition:background-color .2s ease,color .2s ease,transform .38s var(--spring)}
 .chip:active{transform:scale(.97);transition-duration:.09s}
 .chip.on{background:var(--accent);color:#fff}
 .chip .heart{color:var(--red)}
 .chip.on .heart{color:#fff}
-select.chip-select{font-size:14px;font-weight:600;border-radius:999px;
-  padding:8px 12px;min-height:40px;max-width:100%}
-select.chip-select.on{background:var(--accent);color:#fff}
-.chip:focus-visible,select.chip-select:focus-visible{
+.chip .chip-chev{display:inline-block;margin-left:5px;font-size:11px;line-height:1;
+  transition:transform .25s var(--ios)}
+.chip[aria-expanded="true"] .chip-chev{transform:rotate(180deg)}
+.chip:focus-visible{
   outline:none;box-shadow:0 0 0 3px rgba(0,122,255,.45)}
-.scored-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:10px}
+.chip-panel{margin-top:8px;padding:10px;border-radius:14px;background:var(--bg)}
+.chip-panel-label{display:block;color:var(--muted);font-size:12px;font-weight:700;
+  margin:0 2px 8px}
+.chip-panel-row{display:flex;flex-wrap:wrap;gap:8px}
+.chip-panel .chip{background:var(--card);box-shadow:var(--shadow);
+  min-height:38px;padding:7px 13px;font-size:13.5px}
+.chip-panel .chip.on{background:var(--accent);color:#fff}
+@keyframes chipPanelIn{from{opacity:0;transform:translateY(-4px)}
+  to{opacity:1;transform:none}}
+.chip-panel:not(.hidden){animation:chipPanelIn .22s var(--ios) both}
+@media (prefers-reduced-motion: reduce){
+  .chip-panel:not(.hidden){animation:none}
+  .chip .chip-chev{transition:none}}
+.scored-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
 .scored-count{color:var(--muted);font-size:13px;font-weight:600;
   font-variant-numeric:tabular-nums;white-space:nowrap}
 .scored-actions .btn{flex:none}
@@ -265,10 +281,23 @@ select.chip-select.on{background:var(--accent);color:#fff}
 .modal.image-modal .acts.two{grid-template-columns:1fr 1fr}
 .modal.image-modal .acts .btn{padding:9px 6px;white-space:nowrap}
 /* 列数セレクタ（評価済み一覧の行と画像プレビュー内） */
-.image-cols-wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:auto}
+.image-cols-wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;
+  gap:8px;margin-left:auto;min-width:0}
 .image-cols-wrap .scored-image-btn{margin-left:0}
 .image-cols-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
 .image-cols-row .chip{min-height:36px;padding:6px 14px;font-size:13.5px}
+/* iPhone幅: チップを少し詰め、収まらなければ折り返して重ならないようにする。
+   件数＋列数＋画像で保存が1行に収まらないときは、列数と保存ボタンが
+   次の行に右寄せで回る。 */
+@media (max-width:640px){
+  .filter-row{gap:7px}
+  .chip{padding:8px 12px;font-size:13.5px}
+  .chip-panel{padding:9px}
+  .chip-panel-row{gap:7px}
+  .chip-panel .chip{padding:7px 11px}
+  .scored-count{flex:none}
+  .image-cols-wrap{flex:1 1 auto}
+}
 
 /* 評価入力: 点数・お気に入り・感想（折りたたみ）を横一列に */
 .eval-row{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-top:10px}
@@ -757,6 +786,8 @@ var formCommentOpen = {};
 var scoredFilter = {type:"all", min:75};
 // 画像保存の列数（"auto"=件数で自動 / "1" / "2" / "3"）。表示だけの状態で保存はしない。
 var scoredImageCols = "auto";
+// 「○点以上」と列数の選択パネル（チップ展開）が開いているか。表示だけの状態。
+var scoredMinPanelOpen = false, scoredColsPanelOpen = false;
 // 評価済み一覧で開いている点数グループ（score -> true）。普段は閉じて見出しだけ表示し、
 // 絞り込みを切り替えたら閉じた状態に戻す。表示だけの状態で保存はしない。
 var scoredOpen = {};
@@ -948,4 +979,4 @@ function animatePanel(el, open, done, fromZero){
     clearInline();
     el.classList.toggle("hidden", !open);
     if(done) done();
-    return;
+    r
