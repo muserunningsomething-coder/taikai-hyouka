@@ -1,4 +1,4 @@
-
+eturn;
   }
   var wasHidden=el.classList.contains("hidden");
   var cs=getComputedStyle(el);
@@ -1394,4 +1394,33 @@ function parseTJAnalyzerCSV(text){
   var rows=parseCSVRows(text, delim);
   var headerIdx=-1, col={};
   for(var i=0;i<Math.min(rows.length,10);i++){
-    var 
+    var m={};
+    rows[i].forEach(function(cell,j){
+      var h=String(cell).trim();
+      if(h && m[h]==null) m[h]=j;
+    });
+    if(m.format_version!=null && m.song_id!=null && m.song_title!=null){
+      headerIdx=i; col=m; break;
+    }
+  }
+  if(headerIdx<0) return null;
+  var required=["tournament_name","team_name","team_order","team_member_order",
+                "contest_name","comment_requested","max_tie_count"];
+  var missing=required.filter(function(k){ return col[k]==null; });
+  if(missing.length)
+    throw new Error("TJAnalyzer評価用CSVに必要な列（"+missing.join("、")+"）がありません");
+  function get(row,key){
+    var j=col[key];
+    return (j==null||j>=row.length)?"":String(row[j]);
+  }
+  function getT(row,key){ return get(row,key).trim(); }
+  var name="", maxTieRaw="", bySong={}, order=[], rawEvals=[], selfTeam={};
+  rows.slice(headerIdx+1).forEach(function(row,idx){
+    if(!row.some(function(c){ return String(c).trim()!==""; })) return;
+    if(!name) name=getT(row,"tournament_name");
+    if(!maxTieRaw) maxTieRaw=getT(row,"max_tie_count");
+    var evaluator=getT(row,"evaluator_name");
+    // 評価者のチームは is_self=TRUE の行のチームから推定する（なければ空）
+    if(truthy(getT(row,"is_self")) && evaluator && !selfTeam[evaluator])
+      selfTeam[evaluator]=getT(row,"team_name");
+    var songId=getT(row,"song_id")||("__row
