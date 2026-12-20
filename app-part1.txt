@@ -979,4 +979,38 @@ function animatePanel(el, open, done, fromZero){
     clearInline();
     el.classList.toggle("hidden", !open);
     if(done) done();
-    r
+    return;
+  }
+  var wasHidden=el.classList.contains("hidden");
+  var cs=getComputedStyle(el);
+  var startH=(fromZero||wasHidden)?0:el.offsetHeight;
+  var startOpacity=(fromZero||wasHidden)?0:(parseFloat(cs.opacity)||0);
+  var startPadT=(fromZero||wasHidden)?0:(parseFloat(cs.paddingTop)||0);
+  var startPadB=(fromZero||wasHidden)?0:(parseFloat(cs.paddingBottom)||0);
+  var startMarT=(fromZero||wasHidden)?0:(parseFloat(cs.marginTop)||0);
+  var startMarB=(fromZero||wasHidden)?0:(parseFloat(cs.marginBottom)||0);
+  // 自然な高さ・余白を測る（表示は変えない）
+  el.classList.remove("hidden");
+  clearInline();
+  el.style.visibility="hidden";
+  var nat=getComputedStyle(el);
+  var endH=open?el.offsetHeight:0;
+  var endPadT=open?(parseFloat(nat.paddingTop)||0):0;
+  var endPadB=open?(parseFloat(nat.paddingBottom)||0):0;
+  var endMarT=open?(parseFloat(nat.marginTop)||0):0;
+  var endMarB=open?(parseFloat(nat.marginBottom)||0):0;
+  el.style.visibility="";
+  // 開始状態を確定させてから transition を有効化し、終了状態へ
+  el.style.height=startH+"px"; el.style.opacity=startOpacity;
+  el.style.paddingTop=startPadT+"px"; el.style.paddingBottom=startPadB+"px";
+  el.style.marginTop=startMarT+"px"; el.style.marginBottom=startMarB+"px";
+  void el.offsetHeight;
+  el.classList.add("animating");
+  el.style.height=endH+"px"; el.style.opacity=open?"1":"0";
+  el.style.paddingTop=endPadT+"px"; el.style.paddingBottom=endPadB+"px";
+  el.style.marginTop=endMarT+"px"; el.style.marginBottom=endMarB+"px";
+  el._animTimer=setTimeout(function(){
+    el._animTimer=null;
+    el.classList.remove("animating");
+    clearInline();
+    if(!open)
