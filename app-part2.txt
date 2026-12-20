@@ -1,38 +1,4 @@
-eturn;
-  }
-  var wasHidden=el.classList.contains("hidden");
-  var cs=getComputedStyle(el);
-  var startH=(fromZero||wasHidden)?0:el.offsetHeight;
-  var startOpacity=(fromZero||wasHidden)?0:(parseFloat(cs.opacity)||0);
-  var startPadT=(fromZero||wasHidden)?0:(parseFloat(cs.paddingTop)||0);
-  var startPadB=(fromZero||wasHidden)?0:(parseFloat(cs.paddingBottom)||0);
-  var startMarT=(fromZero||wasHidden)?0:(parseFloat(cs.marginTop)||0);
-  var startMarB=(fromZero||wasHidden)?0:(parseFloat(cs.marginBottom)||0);
-  // 自然な高さ・余白を測る（表示は変えない）
-  el.classList.remove("hidden");
-  clearInline();
-  el.style.visibility="hidden";
-  var nat=getComputedStyle(el);
-  var endH=open?el.offsetHeight:0;
-  var endPadT=open?(parseFloat(nat.paddingTop)||0):0;
-  var endPadB=open?(parseFloat(nat.paddingBottom)||0):0;
-  var endMarT=open?(parseFloat(nat.marginTop)||0):0;
-  var endMarB=open?(parseFloat(nat.marginBottom)||0):0;
-  el.style.visibility="";
-  // 開始状態を確定させてから transition を有効化し、終了状態へ
-  el.style.height=startH+"px"; el.style.opacity=startOpacity;
-  el.style.paddingTop=startPadT+"px"; el.style.paddingBottom=startPadB+"px";
-  el.style.marginTop=startMarT+"px"; el.style.marginBottom=startMarB+"px";
-  void el.offsetHeight;
-  el.classList.add("animating");
-  el.style.height=endH+"px"; el.style.opacity=open?"1":"0";
-  el.style.paddingTop=endPadT+"px"; el.style.paddingBottom=endPadB+"px";
-  el.style.marginTop=endMarT+"px"; el.style.marginBottom=endMarB+"px";
-  el._animTimer=setTimeout(function(){
-    el._animTimer=null;
-    el.classList.remove("animating");
-    clearInline();
-    if(!open) el.classList.add("hidden");
+ el.classList.add("hidden");
     if(done && el.isConnected) done();
   }, 400);
 }
@@ -87,8 +53,8 @@ var TUTORIAL_STEPS = [
      '</ol>'},
   {kicker:"評価者モード", title:"譜面を読み込んで評価する",
    body:'<ol class="tut-steps">'+
-     '<li><b>配布用JSON／評価用CSVを読み込む</b><span>主催者から受け取った配布用JSONをファイルで開くか、「JSONを貼り付けて読み込む」に貼ってください。配布されたTJAnalyzer評価用CSVと配布用JSONは、評価者画面先頭の「TJAnalyzer評価用CSVとJSONを読み込む」枠で読み込めます。提出JSONや点数入りの評価用CSVを読み込むと、入力済みの評価も引き継がれます。</span></li>'+
-     '<li><b>自分のチームと評価者名を設定</b><span>「あなたについて」で選んでください。自分のチームの譜面は評価対象から自動で外れます。</span></li>'+
+     '<li><b>配布用JSON／評価用CSVを読み込む</b><span>主催者から受け取った配布用JSONをファイルで開くか、「JSONを貼り付けて読み込む」に貼ってください。配布されたTJAnalyzer評価用CSVと配布用JSONは、評価者画面先頭の「TJAnalyzer評価用CSVとJSONを読み込む」枠で読み込めます。提出JSONや点数入りの評価用CSVを読み込むと、入力済みの評価も引き継がれます。TJAnalyzerの提出／途中保存CSVでは、evaluator_name（本名義）は「あなたについて」の本名義欄に入り、大会名義（評価者名）は上書きされません（空欄のままなので、後から入力しても評価は消えません）。</span></li>'+
+     '<li><b>自分のチームと評価者名を設定</b><span>「あなたについて」で、自分のチーム（例：チームA）と大会名義（例：タロウ）を設定してください。本名義（例：山田太郎）はTJAnalyzer形式に変換するときの evaluator_name に使われます。自分のチームの譜面は評価対象から自動で外れます。</span></li>'+
      '<li><b>点数・お気に入り・感想を入力</b><span>「評価する譜面」は基本、検索枠だけが表示されます。曲名・チーム名などで検索すると該当譜面（同じチームの他の曲も一緒）が出るので、点数を入れ、気に入ったら♥、必要なら感想を開いて書いて「保存」を押してください。「すべて表示」を押すと全譜面を開けます。</span></li>'+
      '<li><b>見直す</b><span>「評価済み一覧」は点数ごとに閉じて表示され、見出しをタップすると開きます。行をタップすればその場で修正でき、お気に入りや点数で絞り込んで画像保存もできます。</span></li>'+
      '</ol>'},
@@ -107,7 +73,7 @@ var TUTORIAL_STEPS = [
      '<li><b>評価者が提出する</b><span>評価が終わったら「提出用ファイルを出力」するか「提出JSONをコピー」して、主催者に送ってください。フォームへ手入力する場合は、見出しをタップして開く「フォーム入力用一覧」のTSVコピーが便利です。</span></li>'+
      '<li><b>主催者が取り込む</b><span>「配布と回収」で提出ファイルをまとめて取り込むか、提出JSONを貼り付けます。自己チームへの評価は自動でスキップされ、同じ評価者の再提出は上書きされます。</span></li>'+
      '<li><b>集計を見る</b><span>順位は最低点除外平均順に表示され、チーム別集計や集計・感想一覧のCSV出力もできます。</span></li>'+
-     '<li><b>TJAnalyzer形式に変換</b><span>主催者・評価者どちらのモードにもある「TJAnalyzer形式に変換」の枠で、現在のデータや、JSONファイル・貼り付けたJSONをTJAnalyzer形式のCSVに変換してダウンロード／コピーできます。変換CSVの本名義（evaluator_name）は、評価者モード「あなたについて」の本名義欄か枠内の入力欄で指定でき（両者は連動します）、初期値は空欄です（空欄ならJSONの評価者名をそのまま使います。入力値は保存されます）。変換しても現在のデータは変わりません。</span></li>'+
+     '<li><b>TJAnalyzer形式に変換</b><span>主催者・評価者どちらのモードにもある「TJAnalyzer形式に変換」の枠で、現在のデータや、JSONファイル・貼り付けたJSONをTJAnalyzer形式のCSVに変換してダウンロード／コピーできます。変換CSVの本名義（evaluator_name）は、評価者モード「あなたについて」の本名義欄か枠内の入力欄で指定でき（両者は連動します。例：山田太郎）、初期値は空欄です（空欄ならJSONの評価者名をそのまま使います。入力値は保存されます）。TJAnalyzerの提出／途中保存CSVを読み込むと、evaluator_name はこの本名義欄に入り、大会名義（例：タロウ）は上書きされません。変換しても現在のデータは変わりません。</span></li>'+
      '<li><b>やり直したいとき</b><span>評価者は「自分の評価をリセット」、主催者は「空の状態に戻す」で消せます。保存データを全部消して、モード選択画面から始まる初めて開いたときの状態に戻す「オールリセット」もあります。どちらも確認ダイアログが出て、元に戻せないため、先にJSONで控えてください。</span></li>'+
      '</ol>'+
      '<p style="margin-top:14px">この説明は、画面上部の「使い方」ボタンからいつでも見直せます。</p>'}
@@ -995,7 +961,13 @@ function copyAll(){
 // 配布用／提出／全データJSONで現在のデータを置き換える（ファイル・貼り付け共通）。
 // 提出JSON（評価入り）を開いた場合は、評価者名とチームも引き継いで
 // そのまま自分の評価として表示されるようにする。
-function applyCompetitionJSON(d, isEval, onApplied){
+// opts.tjEvaluator がある場合（TJAnalyzer提出／途中保存CSVで evaluator_name が
+// 1人分だけある場合）は、その名前は本名義として扱う: 本名義欄（tjNameVal）へ
+// 入れ、大会名義（me.name）は空のまま／入力済みなら上書きしない。評価データの
+// evaluator も本名義のまま残し、自分の評価として引き継ぐ（myEvaluations が
+// 本名義でも一致させる）。大会名義が入力済みのときだけ、評価の evaluator を
+// 大会名義に寄せて提出JSON等で名前が混ざらないようにする。
+function applyCompetitionJSON(d, isEval, onApplied, opts){
   if(!d || !Array.isArray(d.entries) || !d.entries.length)
     throw new Error("譜面データ（entries）がありません。JSON全文が貼れているか確認してください");
   var clean=sanitizeCompetitionData(d.entries, d.evaluations);
@@ -1016,7 +988,29 @@ function applyCompetitionJSON(d, isEval, onApplied){
     loadCardOpen=false;
     var msg="読み込み完了: "+(state.name?"「"+state.name+"」":"")+teams().length+"チーム / "+state.entries.length+"譜面 / 評価"+state.evaluations.length+"件";
     var evs=evaluators();
-    if(incomingEvals.length && evs.length===1){
+    if(opts && opts.tjEvaluator && opts.tjEvaluator.name){
+      var tjEv=opts.tjEvaluator;
+      setTjName(tjEv.name); // 本名義欄へ（大会名義 me.name は触らない）
+      if(tjEv.team) me.team=tjEv.team;
+      else if(me.team && teams().indexOf(me.team)>=0){
+        // チームがCSVから分からなくても、入力済みの自分のチームが
+        // この大会にあればそのまま使い、チーム未設定の評価を引き継ぐ
+        state.evaluations.forEach(function(ev){
+          if(ev.evaluator===tjEv.name && !ev.evaluatorTeam)
+            ev.evaluatorTeam=me.team;
+        });
+      }else me.team="";
+      if(me.name && me.name!==tjEv.name){
+        state.evaluations.forEach(function(ev){
+          if(ev.evaluator===tjEv.name) ev.evaluator=me.name;
+        });
+      }
+      saveMe();
+      msg+="（本名義「"+tjEv.name+"」"+(me.team?"／チーム「"+me.team+"」":"")+
+        "として引き継ぎました"+(me.name
+          ? "。大会名義「"+me.name+"」はそのままです"
+          : "。大会名義は「あなたについて」で入力してください（入力しても評価は消えません）")+"）";
+    }else if(incomingEvals.length && evs.length===1){
       me.team=evs[0].team; me.name=evs[0].name; saveMe();
       msg+="（評価者「"+me.name+"」"+(me.team?"／チーム「"+me.team+"」":"")+"として引き継ぎました）";
     }
@@ -1274,7 +1268,7 @@ function tjAnalyzerHTML(which){
   var h='<h2 style="text-transform:none">TJAnalyzer形式に変換</h2><div class="card">';
   h+='<div class="note">このアプリのJSON（配布用・提出・全データ）を、TJAnalyzer形式（format_version 0.3）のCSVに変換します。team_name にはチーム名、song_title には曲名だけを入れます（サブタイトル・作曲者は付け足しません）。評価者ごとに全譜面分の行を作り、未評価の譜面は点数空欄になります。変換しても現在のデータは変わりません。</div>';
   h+='<div class="row" style="margin-top:10px"><label for="tjName-'+which+'">本名義（評価者名）</label>'+
-     '<input type="text" class="grow" id="tjName-'+which+'" value="'+esc(tjNameVal)+'" placeholder="空欄ならJSONの評価者名" autocomplete="off" oninput="setTjName(this.value)"></div>';
+     '<input type="text" class="grow" id="tjName-'+which+'" value="'+esc(tjNameVal)+'" placeholder="例：山田太郎（空欄ならJSONの評価者名）" autocomplete="off" oninput="setTjName(this.value)"></div>';
   h+='<div class="note">変換CSVの evaluator_name（本名義）をこの名前で上書きします。複数評価者がいる場合は全行この名前になります。空欄にするとJSONの評価者名をそのまま使います。入力値は保存され、次回も残ります。</div>';
   h+='<div class="row" style="margin-top:10px"><button class="btn" onclick="convertCurrentTJ()"'+(empty?" disabled":"")+'>現在のデータを変換</button>';
   h+='<span class="note">'+(empty
@@ -1294,14 +1288,30 @@ function tjAnalyzerHTML(which){
   return h;
 }
 // 本名義の入力を保持・保存し、もう一方のモードの入力欄にも反映する
-// （再描画すると入力中のフォーカスが外れるため、値だけ同期する）
-function setTjName(v){
+// （再描画すると入力中のフォーカスが外れるため、値だけ同期する）。
+// fromMe（「あなたについて」の本名義欄）で、大会名義が未入力のまま
+// 本名義を直した場合は、本名義で引き継いだ自分の評価の evaluator も
+// 新しい本名義に追随させ、評価が自分のものとして表示され続けるようにする。
+// 変換枠の入力欄では評価データは書き換えない（変換時の上書き専用）。
+function setTjName(v, fromMe){
+  var prev=realName();
   tjNameVal=v;
   try{ localStorage.setItem(LS_TJ_NAME, v); }catch(e){}
   ["org","eval","me"].forEach(function(w){
     var el=document.getElementById("tjName-"+w);
     if(el && el.value!==v) el.value=v;
   });
+  var next=String(v||"").trim();
+  if(fromMe && !me.name && prev && next && prev!==next && state){
+    var changed=false;
+    state.evaluations.forEach(function(ev){
+      if(ev.evaluator===prev &&
+         (ev.evaluatorTeam===me.team || !ev.evaluatorTeam)){
+        ev.evaluator=next; changed=true;
+      }
+    });
+    if(changed) save();
+  }
 }
 function setTjStatus(msg){
   tjStatus=msg;
@@ -1339,7 +1349,7 @@ function convertCurrentTJ(){
     setTjStatus(msg); showToast(msg, true); return;
   }
   // 評価が1件もない場合は、自分の設定名・チームで全譜面分の行を作る
-  try{ finishTjConvert(tjConvertData(state, {name:me.name, team:me.team})); }
+  try{ finishTjConvert(tjConvertData(state, {name:myName(), team:me.team})); }
   catch(e){ tjConvertError(e); }
 }
 function convertTJFile(input){
@@ -1381,6 +1391,10 @@ function copyTJ(){
 // 提出／途中保存CSV（31列、score等あり）の両方を、このアプリのデータ
 // （大会名・譜面・点数かぶり上限・評価）に変換して反映する。
 // 列対応: チーム名は team_name 列、曲名は song_title 列の値をそのまま使う。
+// evaluator_name は本名義。配布用CSVにはこの列自体がないので、その場合は
+// tjEvaluator=null になり従来通りの読み込みになる。提出／途中保存CSVで
+// evaluator_name が1人分だけのときは tjEvaluator={name,team} を返し、
+// 呼び出し側が本名義欄へ入れる（大会名義には入れない）。
 // サブタイトルはなし（曲名に作曲者や副題を付け足さず、song_title の値だけを
 // 曲名として表示・保存する。artist は空欄にする）。
 // TJAnalyzer形式でないテキストには null を返し、呼び出し側が従来の
@@ -1415,12 +1429,35 @@ function parseTJAnalyzerCSV(text){
   }
   function getT(row,key){ return get(row,key).trim(); }
   var name="", maxTieRaw="", bySong={}, order=[], rawEvals=[], selfTeam={};
+  var evaluatorNames=[], seenEvaluatorName={};
   rows.slice(headerIdx+1).forEach(function(row,idx){
     if(!row.some(function(c){ return String(c).trim()!==""; })) return;
     if(!name) name=getT(row,"tournament_name");
     if(!maxTieRaw) maxTieRaw=getT(row,"max_tie_count");
     var evaluator=getT(row,"evaluator_name");
+    if(evaluator && !seenEvaluatorName[evaluator]){
+      seenEvaluatorName[evaluator]=1; evaluatorNames.push(evaluator);
+    }
     // 評価者のチームは is_self=TRUE の行のチームから推定する（なければ空）
     if(truthy(getT(row,"is_self")) && evaluator && !selfTeam[evaluator])
       selfTeam[evaluator]=getT(row,"team_name");
-    var songId=getT(row,"song_id")||("__row
+    var songId=getT(row,"song_id")||("__row"+idx);
+    var song=getT(row,"song_title");
+    if(!bySong[songId]){
+      if(!song) return;
+      var rec={songId:songId, idx:idx,
+        teamOrder:parseFloat(getT(row,"team_order")),
+        memberOrder:parseFloat(getT(row,"team_member_order")),
+        team:getT(row,"team_name")||"（チーム未設定）",
+        teamNo:getT(row,"team_order"),
+        song:song, compName:getT(row,"contest_name"),
+        requestComment:truthy(getT(row,"comment_requested"))};
+      bySong[songId]=rec; order.push(rec);
+    }
+    var scoreRaw=getT(row,"score");
+    if(scoreRaw!==""){
+      var score=Number(scoreRaw);
+      if(!isFinite(score))
+        throw new Error("点数「"+scoreRaw+"」が数値ではありません（"+(song||songId)+"）");
+      rawEvals.push({evaluator:evaluator, songId:songId, score:score,
+        favorite:tru
