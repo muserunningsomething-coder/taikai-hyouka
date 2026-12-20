@@ -12,7 +12,7 @@
 </head>
 <body>
 <script>
-Promise.all([1,2,3].map(function(i){return fetch("app-part"+i+".txt").then(function(r){return r.text();});}))
+Promise.all([1,2,3,4].map(function(i){return fetch("app-part"+i+".txt").then(function(r){return r.text();});}))
 .then(function(ps){document.open();document.write(ps.join(""));document.close();})
 .catch(function(e){document.body.textContent="読み込みに失敗しました。再読み込みしてください。";});
 </script>
